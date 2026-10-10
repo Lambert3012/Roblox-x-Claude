@@ -196,6 +196,30 @@ return function(DevCommands: any)
 		return "spawned"
 	end)
 
+	-- expedition test: "skip" finishes all running expeditions, otherwise stand at the shaft and run the action
+	DevCommands.register("expedition", function(action: string, shaft: number?, dur: number?)
+		local p = who(nil)
+		if action == "skip" then
+			PlayerData.mutate(p, function(d)
+				for _, e in d.expeditions do
+					e.endsAt = os.time() - 1
+				end
+				return true, "ok"
+			end)
+			return "skipped"
+		end
+		for _, m in CollectionService:GetTagged("MineShaft") do
+			if m:GetAttribute("Index") == shaft then
+				IslandService.teleport(p, CFrame.new((m :: BasePart).Position + Vector3.new(0, 4, 0)), "Mines")
+				task.wait(0.3)
+			end
+		end
+		local ExpeditionService = require(Services.ExpeditionService) :: any
+		local ok, res = ExpeditionService.action(p, action, shaft, dur)
+		local d = PlayerData.get(p)
+		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res)) .. " | " .. HttpService:JSONEncode({ coins = d.coins, eggs = d.eggs, expeditions = d.expeditions })
+	end)
+
 	DevCommands.register("tp", function(x: number, y: number, z: number, name: string?)
 		tp(who(name), Vector3.new(x, y, z))
 		return "ok"

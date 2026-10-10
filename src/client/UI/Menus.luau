@@ -729,6 +729,15 @@ builders.Expedition = function(root, data, args)
 				end
 			end
 			petIcons(list)
+			local power = 0
+			for _, uid in e.pets do
+				local pet = data.pets[uid]
+				if pet then
+					power += Creatures.power(pet.id, pet.golden)
+				end
+			end
+			local lootText = `Loot: ~{Theme.fmt(Economy.expeditionCoins(power, e.dur, zone))} coins\n{math.floor(XP.EGG_CHANCE[e.dur] * 100 + 0.5)}% egg chance`
+			Theme.text({ Size = UDim2.new(1, -16, 0, 52), Position = UDim2.fromOffset(8, bodyY + 70), Text = lootText, TextColor3 = Color3.fromRGB(70, 120, 200), Font = Theme.FONT_BODY, MaxSize = 18, Parent = card })
 			local total = XP.DURATIONS[e.dur]
 			local status = Theme.text({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, bodyY), Text = "", TextColor3 = C.ink, MaxSize = 26, Parent = card })
 			local bar = new("Frame", { Size = UDim2.new(1, -24, 0, 18), Position = UDim2.fromOffset(12, bodyY + 38), BackgroundColor3 = Color3.fromRGB(60, 50, 80), Parent = card })
@@ -749,7 +758,8 @@ builders.Expedition = function(root, data, args)
 				status.Text = ready and "Back with loot!" or `Digging... {clock(left)}`
 				if ready ~= wasReady then
 					wasReady = ready
-					Theme.setButton(claim, ready and "Claim Loot!" or "Digging...", ready and C.green or C.grey, not ready or not isHere)
+					local label = not ready and "Digging..." or (isHere and "Claim Loot!" or "Ready - go claim!")
+					Theme.setButton(claim, label, ready and isHere and C.green or C.grey, not ready or not isHere)
 				end
 			end)
 			if not isHere then

@@ -10,6 +10,10 @@ local Hud = require(UI.Hud)
 local Menus = require(UI.Menus)
 
 workspace:WaitForChild("World")
+-- the server parents World before it is fully built; controllers scan tagged stations once at start
+if not workspace:GetAttribute("WorldReady") then
+	workspace:GetAttributeChangedSignal("WorldReady"):Wait()
+end
 
 State.start()
 Sound.start()
@@ -32,4 +36,18 @@ for _, name in { "Mining", "PetFollow", "WorldFx", "Interact", "Prompts", "Hatch
 			warn(`[RiftRush] {name} failed to start: {err}`)
 		end
 	end
+end
+
+-- Studio only: MCP tests open menus without keyboard focus by setting LocalPlayer attribute
+-- DevOpenMenu = JSON { name = "Expedition", args = { shaft = 1 } }
+if game:GetService("RunService"):IsStudio() then
+	local player = game:GetService("Players").LocalPlayer
+	player:GetAttributeChangedSignal("DevOpenMenu"):Connect(function()
+		local raw = player:GetAttribute("DevOpenMenu")
+		if typeof(raw) == "string" then
+			player:SetAttribute("DevOpenMenu", nil)
+			local req = game:GetService("HttpService"):JSONDecode(raw)
+			Menus.open(req.name, req.args)
+		end
+	end)
 end

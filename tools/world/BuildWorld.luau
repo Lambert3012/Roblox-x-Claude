@@ -905,7 +905,7 @@ end
 
 -- Crystal Mines (Meadow mining area) ------------------------------------------------------------
 
-local function mineEntrance(parent: Instance, cf: CFrame)
+local function mineEntrance(parent: Instance, cf: CFrame, title: string)
 	local m = Kit.model("MineEntrance", parent)
 	local wood = Color3.fromRGB(122, 84, 56)
 	-- dark tunnel mouth
@@ -914,8 +914,28 @@ local function mineEntrance(parent: Instance, cf: CFrame)
 		Kit.part({ Name = "Beam", Size = Vector3.new(1.2, 10, 1.2), CFrame = cf * CFrame.new(side * 5, 5, 0) * CFrame.Angles(0, 0, side * 0.04), Color = wood, Material = Enum.Material.Wood, Parent = m })
 	end
 	Kit.part({ Name = "Lintel", Size = Vector3.new(12, 1.4, 1.6), CFrame = cf * CFrame.new(0, 10.2, 0), Color = wood:Lerp(Color3.new(0, 0, 0), 0.15), Material = Enum.Material.Wood, Parent = m })
-	local sign = Kit.part({ Name = "Sign", Size = Vector3.new(5, 1.4, 0.3), CFrame = cf * CFrame.new(0, 11.6, -0.5) * CFrame.Angles(0, 0, 0.05), Color = Color3.fromRGB(170, 120, 72), Material = Enum.Material.WoodPlanks, Parent = m })
-	Kit.label(sign, "MINE", Vector2.new(4.5, 1.2), Vector3.new(0, 0, 0), Color3.fromRGB(255, 220, 140), 120)
+	local sign = Kit.part({ Name = "Sign", Size = Vector3.new(8, 1.8, 0.3), CFrame = cf * CFrame.new(0, 11.8, -0.5) * CFrame.Angles(0, 0, 0.04), Color = Color3.fromRGB(170, 120, 72), Material = Enum.Material.WoodPlanks, Parent = m })
+	-- painted on the front face (a billboard would clip into the plank)
+	local sg = Instance.new("SurfaceGui")
+	sg.Face = Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 40
+	sg.LightInfluence = 0.6
+	sg.MaxDistance = 140
+	sg.Parent = sign
+	local t = Instance.new("TextLabel")
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.new(1, -16, 1, -8)
+	t.Position = UDim2.fromOffset(8, 4)
+	t.Font = Enum.Font.FredokaOne
+	t.TextScaled = true
+	t.Text = string.upper(title)
+	t.TextColor3 = Color3.fromRGB(255, 226, 150)
+	t.Parent = sg
+	local st = Instance.new("UIStroke")
+	st.Thickness = 3
+	st.Color = Color3.fromRGB(60, 34, 20)
+	st.Parent = t
 	for side = -1, 1, 2 do
 		local lantern = Kit.part({ Name = "Lantern", Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = cf * CFrame.new(side * 5, 8, -1), Color = Color3.fromRGB(255, 200, 120), Material = Enum.Material.Neon, Transparency = 0.2, CanCollide = false, Parent = m })
 		local l = Instance.new("PointLight")
@@ -996,7 +1016,7 @@ local function buildMines(world: Instance)
 		local a = math.rad(deg)
 		local p = G(c + Vector3.new(math.cos(a) * (R * 0.78), 0, math.sin(a) * (R * 0.78)))
 		local cf = CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z))
-		local ent = mineEntrance(deco, cf)
+		local ent = mineEntrance(deco, cf, ({ "Shallow Shaft", "Deep Shaft", "Abyss Shaft" })[si])
 		Kit.marker("MineShaft", cf * CFrame.new(0, 3, -3), ent, { "MineShaft" }, { Index = si })
 		local inner = G(c + Vector3.new(math.cos(a) * (R * 0.35), 0, math.sin(a) * (R * 0.35)))
 		rails(deco, p + (inner - p).Unit * 2, inner, rng)
