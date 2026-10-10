@@ -312,10 +312,40 @@ function Decor.mushroom(parent: Instance, pos: Vector3, scale: number, rng: Rand
 	return m
 end
 
+local function inGapCheck(a: number, gaps: { number }, gapWidth: number): boolean
+	for _, g in gaps do
+		local d = math.abs(((a - g + math.pi) % (math.pi * 2)) - math.pi)
+		if d < gapWidth then
+			return true
+		end
+	end
+	return false
+end
+
 -- Wooden fence along an arc, skipping angular gaps (bridge openings).
 function Decor.fenceArc(parent: Instance, center: Vector3, radius: number, gaps: { number }, gapWidth: number, groundY: (Vector3) -> Vector3)
 	local m = Kit.model("Fence", parent)
 	local n = math.floor(radius * math.pi * 2 / 6)
+	local seg = riftModel("Fence")
+	if seg then
+		seg:Destroy()
+		local step = (math.pi * 2) / n
+		for i = 0, n - 1 do
+			local a = (i + 0.5) * step
+			if not inGapCheck(a, gaps, gapWidth) then
+				local p = groundY(center + Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius))
+				local tangent = Vector3.new(-math.sin(a), 0, math.cos(a))
+				local f = riftModel("Fence") :: Model
+				local _, size = f:GetBoundingBox()
+				f:PivotTo(CFrame.lookAt(p, p + tangent) * CFrame.Angles(0, math.pi / 2, 0))
+				if math.abs(size.X - 6.6) > 0.5 then
+					local _ = size
+				end
+				f.Parent = m
+			end
+		end
+		return m
+	end
 	local function inGap(a: number): boolean
 		for _, g in gaps do
 			local d = math.abs(((a - g + math.pi) % (math.pi * 2)) - math.pi)
@@ -350,6 +380,31 @@ end
 -- Striped-awning market stall around an egg pedestal.
 function Decor.stall(parent: Instance, cf: CFrame, stripeA: Color3, stripeB: Color3)
 	Decor.clearGrass(cf.Position, 8)
+	local stallMesh = riftModel("Stall")
+	if stallMesh then
+		local sm = Kit.model("Stall", parent)
+		stallMesh:PivotTo(cf)
+		stallMesh.Parent = sm
+		for _, d in stallMesh:GetDescendants() do
+			if d:IsA("MeshPart") then
+				local t = d:GetAttribute("Tag")
+				if t == "Accent" then
+					d.Color = stripeA
+					d.Material = Enum.Material.Fabric
+				elseif t == "Accent2" then
+					d.Color = Color3.fromRGB(255, 250, 240)
+					d.Material = Enum.Material.Fabric
+				end
+			end
+		end
+		for k = -2, 2 do
+			if k ~= 0 then
+				local e = part({ Name = "MiniEgg", Shape = Enum.PartType.Ball, Size = Vector3.new(1.2, 1.5, 1.2), CFrame = cf * CFrame.new(k * 2.8, 4.1, 4.6), Color = (k % 2 == 0) and stripeA or stripeB, CanCollide = false, Parent = sm })
+				e:SetAttribute("Bob", true)
+			end
+		end
+		return sm
+	end
 	local m = Kit.model("Stall", parent)
 	local w, d = 16, 12
 	for i = -1, 1, 2 do
@@ -562,7 +617,7 @@ function Decor.sellPortalMesh(parent: Instance, cf: CFrame, mesh: Model): (Model
 	mesh.Parent = m
 	local center = cf * CFrame.new(0, 8.3, 0)
 	local disk: BasePart? = nil
-	for k, d in { { 8.6, Color3.fromRGB(255, 205, 80), 0.35, 0.7 }, { 6, Color3.fromRGB(255, 232, 150), 0.5, -1.1 }, { 2.6, Color3.fromRGB(255, 250, 220), 0.4, 1.6 } } do
+	for k, d in { { 8.4, Color3.fromRGB(255, 190, 60), 0.62, 0.7 }, { 5.6, Color3.fromRGB(255, 222, 120), 0.68, -1.1 }, { 2.2, Color3.fromRGB(255, 244, 200), 0.55, 1.6 } } do
 		local p = part({
 			Name = k == 1 and "Disk" or "Swirl",
 			Shape = Enum.PartType.Cylinder,
@@ -958,6 +1013,38 @@ end
 -- Circular spawn plaza with a rift emblem (returns the SpawnLocation).
 function Decor.spawnPlaza(parent: Instance, cf: CFrame, plot: number): SpawnLocation
 	Decor.clearGrass(cf.Position, 8)
+	local mesh = riftModel("SpawnPlaza")
+	if mesh then
+		local mm = Kit.model("SpawnPlaza", parent)
+		mesh:PivotTo(cf)
+		mesh.Parent = mm
+		for k = 0, 3 do
+			local a = math.pi / 4 + k * math.pi / 2
+			local orb = part({ Name = "Orb", Shape = Enum.PartType.Ball, Size = Vector3.new(1, 1, 1), CFrame = cf * CFrame.new(math.cos(a) * 8, 3.4, math.sin(a) * 8), Color = Color3.fromRGB(255, 214, 240), Material = Enum.Material.Glass, Transparency = 0.15, CanCollide = false, Parent = mm })
+			orb:SetAttribute("Bob", true)
+			local l = Instance.new("PointLight")
+			l.Color = Color3.fromRGB(255, 170, 230)
+			l.Range = 10
+			l.Brightness = 0.6
+			l.Parent = orb
+		end
+		local sp = Instance.new("SpawnLocation")
+		sp.Name = "Spawn"
+		sp.Shape = Enum.PartType.Cylinder
+		sp.Anchored = true
+		sp.Neutral = true
+		sp.Duration = 0
+		sp.Size = Vector3.new(0.2, 10, 10)
+		sp.CFrame = cf * CFrame.new(0, 0.62, 0) * CFrame.Angles(0, 0, math.pi / 2)
+		sp.Transparency = 1
+		local dcl = sp:FindFirstChildOfClass("Decal")
+		if dcl then
+			dcl:Destroy()
+		end
+		sp:SetAttribute("Plot", plot)
+		sp.Parent = parent
+		return sp
+	end
 	local m = Kit.model("SpawnPlaza", parent)
 	part({ Name = "Outer", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 18, 18), CFrame = cf * CFrame.new(0, 0.15, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(205, 192, 170), Material = Enum.Material.Cobblestone, Parent = m })
 	part({ Name = "Ring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 14, 14), CFrame = cf * CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(110, 80, 170), Material = Enum.Material.Slate, Parent = m })
@@ -1000,6 +1087,23 @@ end
 
 -- Stone gate arch with banners where a bridge meets an island.
 function Decor.gate(parent: Instance, cf: CFrame, width: number, banner: Color3)
+	local arch = riftModel("GateArch")
+	if arch then
+		local gm = Kit.model("Gate", parent)
+		arch:PivotTo(cf)
+		arch.Parent = gm
+		for side = -1, 1, 2 do
+			part({ Name = "Banner", Size = Vector3.new(1.8, 4.2, 0.15), CFrame = cf * CFrame.new(side * 4.6, 8.4, -1.1) * CFrame.Angles(0, 0, side * 0.05), Color = banner, Material = Enum.Material.Fabric, CanCollide = false, Parent = gm })
+			part({ Name = "BannerTip", ClassName = "WedgePart", Size = Vector3.new(0.15, 0.9, 1.8), CFrame = cf * CFrame.new(side * 4.6, 5.85, -1.1) * CFrame.Angles(0, math.pi / 2, math.pi), Color = banner, Material = Enum.Material.Fabric, CanCollide = false, Parent = gm })
+			local lantern = part({ Name = "Lantern", Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = cf * CFrame.new(side * 7, 9.7, 0), Color = Color3.fromRGB(255, 214, 150), Material = Enum.Material.Glass, Transparency = 0.1, CanCollide = false, Parent = gm })
+			local l = Instance.new("PointLight")
+			l.Color = Color3.fromRGB(255, 200, 130)
+			l.Range = 12
+			l.Brightness = 0.8
+			l.Parent = lantern
+		end
+		return gm
+	end
 	local m = Kit.model("Gate", parent)
 	local h = 11
 	for side = -1, 1, 2 do

@@ -146,7 +146,8 @@ local function customize(pp: Instance)
 end
 
 function Prompts.start()
-	local gui = new("ScreenGui", { Name = "RiftRushPrompts", ResetOnSpawn = false, Parent = player:WaitForChild("PlayerGui") })
+	-- billboards only render as PlayerGui descendants outside of ScreenGuis
+	local gui = new("Folder", { Name = "RiftRushPrompts", Parent = player:WaitForChild("PlayerGui") })
 	for _, d in workspace:GetDescendants() do
 		customize(d)
 	end

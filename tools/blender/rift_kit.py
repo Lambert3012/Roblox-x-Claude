@@ -252,12 +252,376 @@ def asset_gem():
     save("Gem")
 
 
+def box(size, loc, rot=(0, 0, 0), bevel=0.12):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = active()
+    o.scale = size
+    bpy.ops.object.transform_apply(scale=True)
+    return smooth(o, bevel=bevel, segments=3)
+
+
+def dome(r, loc, thickness=0.12):
+    import bmesh as _bm
+
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=48, ring_count=24)
+    d = active()
+    bm = _bm.new()
+    bm.from_mesh(d.data)
+    _bm.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.01], context="VERTS")
+    bm.to_mesh(d.data)
+    bm.free()
+    sol = d.modifiers.new("Thick", "SOLIDIFY")
+    sol.thickness = thickness
+    return smooth(d)
+
+
+def star_plate(r_out, r_in, z, thickness):
+    import bmesh as _bm
+
+    bm = _bm.new()
+    pts = []
+    for i in range(8):
+        a = math.pi / 2 + i * math.pi / 4
+        r = r_out if i % 2 == 0 else r_in
+        pts.append(bm.verts.new((math.cos(a) * r, math.sin(a) * r, z)))
+    bm.faces.new(pts)
+    me = bpy.data.meshes.new("Star")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("Star", me)
+    bpy.context.collection.objects.link(o)
+    sol = o.modifiers.new("Thick", "SOLIDIFY")
+    sol.thickness = thickness
+    return smooth(o, bevel=0.04)
+
+
+def asset_extractor():
+    g = {"Ext_Stone": [], "Ext_Stone2": [], "Ext_Gold": [], "Ext_Dark": [], "Ext_Glass": []}
+    g["Ext_Stone"].append(smooth(cyl(4.4, 0.9, (0, 0, 0.45)), bevel=0.3))
+    g["Ext_Stone2"].append(smooth(cyl(3.6, 0.6, (0, 0, 1.2)), bevel=0.2))
+    g["Ext_Gold"].append(smooth(torus(4.35, 0.16, (0, 0, 0.9))))
+    for i in range(3):
+        a = i / 3 * math.pi * 2 + math.pi / 6
+        pts = [Vector((math.cos(a) * 3.3, math.sin(a) * 3.3, 1.4)), Vector((math.cos(a) * 3.6, math.sin(a) * 3.6, 4.5)), Vector((math.cos(a) * 1.2, math.sin(a) * 1.2, 7.4))]
+        g["Ext_Dark"].append(tube(pts, [0.42, 0.34, 0.3], "Leg"))
+        g["Ext_Gold"].append(smooth(sphere(0.5, (math.cos(a) * 3.3, math.sin(a) * 3.3, 1.5))))
+    g["Ext_Gold"].append(smooth(cyl(1.5, 0.8, (0, 0, 7.6), verts=32), bevel=0.2))
+    g["Ext_Dark"].append(smooth(sphere(1.0, (0, 0, 8.3), scale=(1, 1, 0.7))))
+    g["Ext_Glass"].append(smooth(cyl(1.1, 2.6, (2.6, -2.2, 2.8), verts=32), bevel=0.3))
+    g["Ext_Gold"].append(smooth(torus(1.12, 0.12, (2.6, -2.2, 1.55), seg=32, mseg=8)))
+    g["Ext_Gold"].append(smooth(torus(1.12, 0.12, (2.6, -2.2, 4.05), seg=32, mseg=8)))
+    finalize(g)
+    save("Extractor")
+
+
+def asset_drill():
+    g = {"Drill_Crystal": []}
+    for i in range(3):
+        bpy.ops.mesh.primitive_cone_add(radius1=0.9, radius2=0.0, depth=4.6, location=(0, 0, 2.3), rotation=(0, 0, i * 2.094), vertices=3)
+        o = active()
+        sm = o.modifiers.new("Twist", "SIMPLE_DEFORM")
+        sm.deform_method = "TWIST"
+        sm.angle = math.radians(220)
+        g["Drill_Crystal"].append(smooth(o, subdiv=1))
+    finalize(g)
+    save("ExtractorDrill")
+
+
+def asset_construction():
+    g = {"Site_Wood": [], "Site_Wood2": [], "Site_Gold": [], "Site_Stone": []}
+    g["Site_Stone"].append(smooth(cyl(4.2, 0.6, (0, 0, 0.3)), bevel=0.25))
+    for x in (-2.6, 2.6):
+        for y in (-2.6, 2.6):
+            g["Site_Wood"].append(box((0.5, 0.5, 5.2), (x, y, 3.2), bevel=0.1))
+    for z in (2.0, 5.5):
+        for y in (-2.6, 2.6):
+            g["Site_Wood2"].append(box((5.8, 0.38, 0.38), (0, y, z), bevel=0.08))
+        for x in (-2.6, 2.6):
+            g["Site_Wood2"].append(box((0.38, 5.8, 0.38), (x, 0, z), bevel=0.08))
+    g["Site_Wood2"].append(box((0.3, 0.3, 7.2), (0, -2.6, 3.8), rot=(0, 0.72, 0), bevel=0.06))
+    g["Site_Wood"].append(box((0.35, 0.35, 3.2), (0, -4.0, 1.9), bevel=0.08))
+    g["Site_Wood2"].append(box((3.4, 0.3, 1.8), (0, -4.15, 3.6), bevel=0.15))
+    g["Site_Gold"].append(box((3.6, 0.22, 0.2), (0, -4.3, 4.45), bevel=0.06))
+    g["Site_Gold"].append(box((3.6, 0.22, 0.2), (0, -4.3, 2.75), bevel=0.06))
+    finalize(g)
+    save("ConstructionSite")
+
+
+def asset_incubator():
+    g = {"Inc_Stone": [], "Inc_Stone2": [], "Inc_Gold": [], "Inc_Glass": [], "Inc_Glow": []}
+    g["Inc_Stone"].append(smooth(cyl(4.6, 1.0, (0, 0, 0.5)), bevel=0.35))
+    g["Inc_Stone2"].append(smooth(cyl(3.8, 0.7, (0, 0, 1.35)), bevel=0.25))
+    g["Inc_Glow"].append(smooth(torus(3.7, 0.14, (0, 0, 1.72), seg=64, mseg=8)))
+    g["Inc_Gold"].append(smooth(torus(1.6, 0.42, (0, 0, 2.0), seg=48, mseg=14)))
+    g["Inc_Glass"].append(dome(3.4, (0, 0, 1.7)))
+    for rot in (0, math.pi / 2):
+        g["Inc_Gold"].append(smooth(torus(3.55, 0.16, (0, 0, 1.7), rot=(math.pi / 2, 0, rot), seg=64, mseg=10)))
+    g["Inc_Gold"].append(smooth(sphere(0.55, (0, 0, 5.25))))
+    finalize(g)
+    save("Incubator")
+
+
+def asset_upgrade_station():
+    g = {"Upg_Stone": [], "Upg_Wood": [], "Upg_Dark": [], "Upg_Gold": []}
+    g["Upg_Stone"].append(smooth(cyl(3.4, 0.8, (0, 0, 0.4)), bevel=0.3))
+    g["Upg_Wood"].append(box((6.2, 3.0, 0.5), (0, 0, 3.0), bevel=0.2))
+    for x in (-2.5, 2.5):
+        for y in (-1.1, 1.1):
+            g["Upg_Wood"].append(box((0.45, 0.45, 2.4), (x, y, 1.7), bevel=0.1))
+    g["Upg_Dark"].append(box((1.4, 0.9, 0.5), (-1.3, 0, 3.5), bevel=0.15))
+    g["Upg_Dark"].append(box((2.4, 1.0, 0.5), (-1.3, 0, 4.0), bevel=0.2))
+    g["Upg_Dark"].append(smooth(cyl(0.45, 1.4, (-0.05, 0, 4.0), rot=(0, math.pi / 2, 0), verts=24, r2=0.05)))
+    for i in range(8):
+        a = i / 8 * math.pi * 2
+        g["Upg_Gold"].append(box((0.4, 0.4, 0.3), (1.5 + math.cos(a) * 0.95, 0.1 + math.sin(a) * 0.95, 3.42), rot=(0, 0, a), bevel=0.05))
+    g["Upg_Gold"].append(smooth(cyl(0.9, 0.3, (1.5, 0.1, 3.42), verts=16), bevel=0.05))
+    pts = [Vector((-2.8, 1.4, 3.2)), Vector((0, 1.4, 6.6)), Vector((2.8, 1.4, 3.2))]
+    g["Upg_Gold"].append(tube(pts, [0.22, 0.22, 0.22], "Arch"))
+    finalize(g)
+    save("UpgradeStation")
+
+
+def asset_beacon():
+    g = {"Bea_Stone": [], "Bea_Stone2": [], "Bea_Gold": []}
+    g["Bea_Stone"].append(smooth(cyl(2.2, 0.8, (0, 0, 0.4)), bevel=0.25))
+    g["Bea_Stone2"].append(smooth(cyl(1.0, 9.0, (0, 0, 5.2), verts=32, r2=0.65), bevel=0.2))
+    for z in (2.4, 6.0, 9.4):
+        g["Bea_Gold"].append(smooth(torus(1.0 - (z - 2.4) * 0.045, 0.16, (0, 0, z), seg=40, mseg=10)))
+    for i in range(4):
+        a = i / 4 * math.pi * 2
+        pts = [Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 9.6)), Vector((math.cos(a) * 1.3, math.sin(a) * 1.3, 10.6)), Vector((math.cos(a) * 0.7, math.sin(a) * 0.7, 11.8))]
+        g["Bea_Gold"].append(tube(pts, [0.16, 0.14, 0.05], "Prong"))
+    finalize(g)
+    save("Beacon")
+
+
+def asset_pedestal():
+    g = {"Ped_Stone": [], "Ped_Gold": [], "Ped_Accent": []}
+    g["Ped_Stone"].append(smooth(cyl(2.4, 0.6, (0, 0, 0.3)), bevel=0.2))
+    g["Ped_Stone"].append(smooth(cyl(1.6, 1.4, (0, 0, 1.2), r2=1.9), bevel=0.15))
+    g["Ped_Gold"].append(smooth(torus(1.95, 0.12, (0, 0, 1.9), seg=48, mseg=8)))
+    g["Ped_Accent"].append(smooth(cyl(1.75, 0.35, (0, 0, 2.05)), bevel=0.15))
+    finalize(g)
+    save("Pedestal")
+
+
+def asset_spawn():
+    g = {"Spawn_Stone": [], "Spawn_Stone2": [], "Spawn_Accent": [], "Spawn_Gold": []}
+    g["Spawn_Stone2"].append(smooth(cyl(9.0, 0.5, (0, 0, 0.25), verts=72), bevel=0.2))
+    g["Spawn_Accent"].append(smooth(cyl(7.4, 0.55, (0, 0, 0.32), verts=72), bevel=0.15))
+    g["Spawn_Stone"].append(smooth(cyl(5.8, 0.6, (0, 0, 0.36), verts=72), bevel=0.15))
+    g["Spawn_Gold"].append(smooth(torus(5.9, 0.12, (0, 0, 0.66), seg=96, mseg=8)))
+    g["Spawn_Gold"].append(star_plate(4.6, 1.3, 0.62, 0.16))
+    for i in range(4):
+        a = math.pi / 4 + i * math.pi / 2
+        x, y = math.cos(a) * 8.0, math.sin(a) * 8.0
+        g["Spawn_Stone"].append(smooth(cyl(0.45, 2.6, (x, y, 1.6), verts=24, r2=0.35), bevel=0.1))
+        g["Spawn_Gold"].append(smooth(torus(0.42, 0.1, (x, y, 2.9), seg=24, mseg=8)))
+    finalize(g)
+    save("SpawnPlaza")
+
+
+def asset_lamp():
+    g = {"Lamp_Wood": [], "Lamp_Dark": [], "Lamp_Glass": [], "Lamp_Stone": []}
+    g["Lamp_Stone"].append(smooth(cyl(0.7, 0.5, (0, 0, 0.25), verts=24), bevel=0.12))
+    g["Lamp_Wood"].append(tube([Vector((0, 0, 0.3)), Vector((0.1, 0, 4.0)), Vector((0, 0, 7.4))], [0.26, 0.24, 0.22], "Post"))
+    g["Lamp_Dark"].append(tube([Vector((0, 0, 7.2)), Vector((0.9, 0, 8.0)), Vector((2.0, 0, 7.6))], [0.1, 0.1, 0.08], "Arm"))
+    g["Lamp_Dark"].append(smooth(cyl(0.65, 0.35, (2.0, 0, 7.0), verts=6, r2=0.2), bevel=0.05))
+    g["Lamp_Glass"].append(smooth(cyl(0.48, 1.0, (2.0, 0, 6.3), verts=6), bevel=0.05))
+    g["Lamp_Dark"].append(smooth(cyl(0.55, 0.18, (2.0, 0, 5.75), verts=6), bevel=0.04))
+    finalize(g)
+    save("Lamp")
+
+
+def crystal_spire(r, h, loc, tilt=(0, 0)):
+    """Hexagonal crystal with a faceted pointed tip, leaning by tilt (radians around X, Y)."""
+    bpy.ops.mesh.primitive_cylinder_add(radius=r, depth=h, location=(0, 0, h / 2), vertices=6)
+    body = active()
+    bpy.ops.mesh.primitive_cone_add(radius1=r, radius2=0, depth=r * 1.8, location=(0, 0, h + r * 0.9), vertices=6)
+    tip = active()
+    o = join([body, tip])
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.remove_doubles(threshold=0.01)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    # pivot at the base so leaning rotates around the foot, not the middle
+    bpy.context.scene.cursor.location = (0, 0, 0)
+    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+    o.rotation_euler = (tilt[0], tilt[1], 0)
+    o.location = loc
+    bv = o.modifiers.new("Bevel", "BEVEL")
+    bv.width = r * 0.12
+    bv.segments = 2
+    bv.limit_method = "ANGLE"
+    return o
+
+
+def asset_crystal(name, big):
+    import random
+
+    rnd = random.Random(11 if big else 5)
+    g = {"Cry_Crystal": [], "Cry_Core": [], "Cry_Rock": []}
+    s = 1.7 if big else 1.0
+    # rock base: squashed lumpy stones
+    for i in range(4 if big else 3):
+        a = i / (4 if big else 3) * math.pi * 2 + rnd.uniform(-0.4, 0.4)
+        r = rnd.uniform(1.0, 1.5) * s
+        st = sphere(r, (math.cos(a) * 1.0 * s, math.sin(a) * 1.0 * s, r * 0.15), scale=(1.2, 1.0, 0.55), seg=16)
+        st.rotation_euler = (rnd.uniform(-0.2, 0.2), rnd.uniform(-0.2, 0.2), a)
+        g["Cry_Rock"].append(smooth(st, subdiv=1))
+    # main spire + leaning side spires
+    g["Cry_Crystal"].append(crystal_spire(0.75 * s, 4.2 * s, (0, 0, 0.4 * s), (rnd.uniform(-0.08, 0.08), rnd.uniform(-0.08, 0.08))))
+    n = 6 if big else 4
+    for i in range(n):
+        a = i / n * math.pi * 2 + rnd.uniform(-0.3, 0.3)
+        lean = rnd.uniform(0.35, 0.65)
+        loc = (math.cos(a) * 0.9 * s, math.sin(a) * 0.9 * s, 0.3 * s)
+        o = crystal_spire(rnd.uniform(0.38, 0.5) * s, rnd.uniform(1.8, 3.0) * s, loc)
+        o.rotation_euler = (0, lean, a)
+        g["Cry_Crystal"].append(o)
+    # inner glow core inside the main spire
+    g["Cry_Core"].append(crystal_spire(0.32 * s, 3.4 * s, (0, 0, 0.6 * s)))
+    finalize(g)
+    save(name)
+
+
+def asset_rift_ring():
+    # the huge vertical ring above the hub altar (spins as one model on clients)
+    g = {"Ring_Horn": [], "Ring_Gold": [], "Ring_Glow": []}
+    g["Ring_Horn"].append(smooth(torus(15.0, 1.7, (0, 0, 0), rot=(math.pi / 2, 0, 0), seg=128, mseg=24)))
+    g["Ring_Gold"].append(smooth(torus(13.2, 0.35, (0, -0.4, 0), rot=(math.pi / 2, 0, 0), seg=128, mseg=10)))
+    g["Ring_Gold"].append(smooth(torus(16.8, 0.3, (0, 0.3, 0), rot=(math.pi / 2, 0, 0), seg=128, mseg=10)))
+    for i in range(8):
+        a = i / 8 * math.pi * 2
+        x, z = math.cos(a) * 15.0, math.sin(a) * 15.0
+        g["Ring_Glow"].append(gem(0.9, (x, -1.7, z - 0.6), rot=(math.pi / 2, 0, 0), stretch=1.5))
+        g["Ring_Gold"].append(smooth(torus(1.0, 0.18, (x, -1.65, z), rot=(math.pi / 2, 0, 0), seg=32, mseg=8)))
+    finalize(g)
+    save("RiftRing")
+
+
+def asset_altar():
+    g = {"Alt_Stone": [], "Alt_Stone2": [], "Alt_Gold": [], "Alt_Accent": []}
+    g["Alt_Stone"].append(smooth(cyl(9.0, 1.2, (0, 0, 0.6), verts=72), bevel=0.35))
+    g["Alt_Stone2"].append(smooth(cyl(6.6, 1.2, (0, 0, 1.8), verts=72), bevel=0.35))
+    g["Alt_Accent"].append(smooth(cyl(4.2, 1.0, (0, 0, 2.9), verts=64), bevel=0.3))
+    g["Alt_Gold"].append(smooth(torus(6.6, 0.18, (0, 0, 2.4), seg=96, mseg=8)))
+    g["Alt_Gold"].append(smooth(torus(4.2, 0.18, (0, 0, 3.4), seg=96, mseg=8)))
+    finalize(g)
+    save("Altar")
+
+
+def asset_obelisk():
+    g = {"Obe_Horn": [], "Obe_Gold": [], "Obe_Stone": []}
+    g["Obe_Stone"].append(smooth(cyl(1.9, 0.8, (0, 0, 0.4), verts=6), bevel=0.25))
+    g["Obe_Horn"].append(smooth(cyl(1.3, 9.0, (0, 0, 5.2), verts=6, r2=0.8), bevel=0.25))
+    for z in (2.0, 8.5):
+        g["Obe_Gold"].append(smooth(cyl(1.35 - z * 0.05, 0.35, (0, 0, z), verts=6), bevel=0.08))
+    for i in range(3):
+        a = i / 3 * math.pi * 2
+        pts = [Vector((math.cos(a) * 0.7, math.sin(a) * 0.7, 9.4)), Vector((math.cos(a) * 1.4, math.sin(a) * 1.4, 10.4)), Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 11.6))]
+        g["Obe_Gold"].append(tube(pts, [0.16, 0.13, 0.05], "Prong"))
+    finalize(g)
+    save("Obelisk")
+
+
+def asset_gate_arch():
+    # rounded stone arch that frames bridge entrances; banners are added in Studio
+    g = {"Arch_Stone": [], "Arch_Stone2": [], "Arch_Gold": []}
+    for side in (-1, 1):
+        g["Arch_Stone2"].append(smooth(cyl(1.6, 0.8, (side * 7.0, 0, 0.4), verts=24), bevel=0.2))
+        g["Arch_Stone"].append(smooth(cyl(1.15, 8.6, (side * 7.0, 0, 4.8), verts=24, r2=1.0), bevel=0.2))
+        g["Arch_Gold"].append(smooth(torus(1.12, 0.14, (side * 7.0, 0, 8.9), seg=32, mseg=8)))
+    pts = [Vector((-7.0, 0, 9.0)), Vector((0, 0, 13.4)), Vector((7.0, 0, 9.0))]
+    g["Arch_Stone"].append(tube(pts, [1.0, 1.2, 1.0], "Arch", seg=20))
+    pts2 = [Vector((-6.2, -0.9, 9.3)), Vector((0, -0.95, 13.1)), Vector((6.2, -0.9, 9.3))]
+    g["Arch_Gold"].append(tube(pts2, [0.16, 0.16, 0.16], "Trim", seg=20))
+    g["Arch_Gold"].append(gem(0.6, (0, -1.0, 12.9), rot=(math.pi / 2, 0, 0)))
+    finalize(g)
+    save("GateArch")
+
+
+def asset_fence():
+    # one 6-stud fence segment with rounded posts and rails
+    g = {"Fence_Wood": [], "Fence_Wood2": []}
+    for x in (-3.0, 3.0):
+        g["Fence_Wood"].append(smooth(cyl(0.32, 3.2, (x, 0, 1.6), verts=12), bevel=0.08))
+        g["Fence_Wood2"].append(smooth(sphere(0.38, (x, 0, 3.25), seg=16)))
+    for z in (1.2, 2.4):
+        g["Fence_Wood2"].append(smooth(cyl(0.16, 6.0, (0, 0, z), rot=(0, math.pi / 2, 0), verts=10), bevel=0.04))
+    finalize(g)
+    save("Fence")
+
+
+def asset_signboard():
+    g = {"Sign_Wood": [], "Sign_Wood2": [], "Sign_Gold": [], "Sign_Accent": []}
+    for x in (-8.5, 8.5):
+        g["Sign_Wood"].append(smooth(cyl(0.6, 13.0, (x, 0, 6.5), verts=16), bevel=0.15))
+        g["Sign_Gold"].append(smooth(sphere(0.75, (x, 0, 13.2))))
+    g["Sign_Wood2"].append(box((18.0, 1.0, 9.4), (0, 0, 9.4), bevel=0.45))
+    g["Sign_Accent"].append(box((16.4, 0.3, 7.8), (0, -0.5, 9.4), bevel=0.3))
+    finalize(g)
+    save("Signboard")
+
+
+def asset_stall():
+    g = {"Stall_Wood": [], "Stall_Wood2": [], "Stall_Accent": [], "Stall_Accent2": [], "Stall_Gold": []}
+    w, d = 16.0, 12.0
+    for x in (-w / 2, w / 2):
+        for y in (-d / 2, d / 2):
+            g["Stall_Wood"].append(smooth(cyl(0.38, 9.0, (x, y, 4.5), verts=12), bevel=0.08))
+    # wavy striped awning (alternating colored panels, curved)
+    stripes = 8
+    for k in range(stripes):
+        x0 = -w / 2 + k * w / stripes
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(x0 + w / stripes / 2, 0, 9.6))
+        pl = active()
+        pl.scale = (w / stripes, d + 3, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        sub = pl.modifiers.new("Sub", "SUBSURF")
+        sub.levels = 2
+        bend = pl.modifiers.new("Bend", "SIMPLE_DEFORM")
+        bend.deform_method = "BEND"
+        bend.deform_axis = "X"
+        bend.angle = math.radians(40)
+        sol = pl.modifiers.new("Thick", "SOLIDIFY")
+        sol.thickness = 0.25
+        pl.rotation_euler = (math.radians(-10), 0, 0)
+        g["Stall_Accent" if k % 2 == 0 else "Stall_Accent2"].append(smooth(pl))
+    g["Stall_Wood2"].append(box((w - 1, 2.6, 3.0), (0, d / 2 - 1.4, 1.5), bevel=0.25))
+    g["Stall_Wood"].append(box((w - 0.4, 3.0, 0.4), (0, d / 2 - 1.4, 3.1), bevel=0.15))
+    g["Stall_Gold"].append(smooth(torus(0.6, 0.1, (0, -d / 2 - 0.6, 8.6), rot=(math.pi / 2, 0, 0), seg=24, mseg=8)))
+    finalize(g)
+    save("Stall")
+
+
 ASSETS = {
+    "RiftRing": asset_rift_ring,
+    "Altar": asset_altar,
+    "Obelisk": asset_obelisk,
+    "GateArch": asset_gate_arch,
+    "Fence": asset_fence,
+    "Signboard": asset_signboard,
+    "Stall": asset_stall,
+    "CrystalSmall": lambda: asset_crystal("CrystalSmall", False),
+    "CrystalBig": lambda: asset_crystal("CrystalBig", True),
     "SellPortal": asset_sell_portal,
     "CoinOrbit": asset_coin_orbit,
     "RiftGate": asset_rift_gate,
     "RiftPick": asset_pick,
     "Gem": asset_gem,
+    "Extractor": asset_extractor,
+    "ExtractorDrill": asset_drill,
+    "ConstructionSite": asset_construction,
+    "Incubator": asset_incubator,
+    "UpgradeStation": asset_upgrade_station,
+    "Beacon": asset_beacon,
+    "Pedestal": asset_pedestal,
+    "SpawnPlaza": asset_spawn,
+    "Lamp": asset_lamp,
 }
 
 if __name__ == "__main__":

@@ -106,7 +106,175 @@ end
 
 -- Building visuals ---------------------------------------------------------------------------
 
+-- Smooth Blender structures (ServerStorage.RiftKit); each builder falls back to parts when missing.
+local function kitModel(name: string): Model?
+	local kit = game:GetService("ServerStorage"):FindFirstChild("RiftKit")
+	local src = kit and kit:FindFirstChild(name)
+	return src and (src:Clone() :: Model) or nil
+end
+
+local function placeKit(name: string, parent: Instance, cf: CFrame): Model?
+	local m = kitModel(name)
+	if m then
+		m:PivotTo(cf)
+		m.Parent = parent
+	end
+	return m
+end
+
+local function anchorPart(parent: Instance, cf: CFrame, name: string?): BasePart
+	return part(parent, { Name = name or "Anchor", Size = Vector3.new(4, 1, 4), CFrame = cf, Transparency = 1, CanCollide = false })
+end
+
+local function incubatorMesh(parent: Instance, cf: CFrame, level: number, plot: number): boolean
+	local m = Instance.new("Model")
+	m.Name = "Incubator"
+	if not placeKit("Incubator", m, cf) then
+		return false
+	end
+	local eggs = level >= 3 and 3 or 1
+	for i = 1, eggs do
+		local x = eggs == 1 and 0 or (i - 2) * 1.9
+		local e = part(m, { Name = "Egg", Shape = Enum.PartType.Ball, Size = Vector3.new(1.7, 2.2, 1.7), CFrame = cf * CFrame.new(x, 3.2, 0), Color = Color3.fromRGB(255, 236, 214), Material = Enum.Material.SmoothPlastic, CanCollide = false })
+		e:SetAttribute("Bob", true)
+	end
+	local base = anchorPart(m, cf * CFrame.new(0, 1, 0), "Base")
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(255, 170, 225)
+	l.Range = 14
+	l.Brightness = 0.9
+	l.Parent = base
+	if level >= 2 then
+		local glow = part(m, { Name = "Ring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 8.2, 8.2), CFrame = cf * CFrame.new(0, 2.6, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(120, 240, 255), Material = Enum.Material.Neon, Transparency = 0.55, CanCollide = false })
+		glow:AddTag("Spin")
+		glow:SetAttribute("SpinAxis", "X")
+		glow:SetAttribute("SpinSpeed", 0.5)
+	end
+	label(base, "INCUBATOR", 7, 1.6, 6.5)
+	prompt(base, "Incubator", "Hatch Eggs", "Incubator", plot)
+	m.Parent = parent
+	return true
+end
+
+local function extractorMesh(parent: Instance, cf: CFrame, level: number, plot: number, stored: number): boolean
+	local m = Instance.new("Model")
+	m.Name = "Extractor"
+	if level == 0 then
+		if not placeKit("ConstructionSite", m, cf) then
+			return false
+		end
+		local base = anchorPart(m, cf * CFrame.new(0, 1, 0), "Base")
+		-- hologram blueprint of the finished extractor
+		local holo = kitModel("Extractor")
+		if holo then
+			holo:PivotTo(cf * CFrame.new(0, 0.7, 0))
+			for _, p in holo:GetDescendants() do
+				if p:IsA("MeshPart") then
+					p.Material = Enum.Material.ForceField
+					p.Color = Color3.fromRGB(110, 210, 255)
+					p.Transparency = 0.2
+					p.CastShadow = false
+					p.CanCollide = false
+				end
+			end
+			holo.Parent = m
+		end
+		label(base, "BUILD EXTRACTOR", 9, 1.6, 9)
+		prompt(base, "Extractor", "Build", "Crystal Extractor", plot)
+	else
+		if not placeKit("Extractor", m, cf) then
+			return false
+		end
+		local gemColor = ({ Color3.fromRGB(150, 255, 210), Color3.fromRGB(110, 190, 255), Color3.fromRGB(210, 110, 255) })[level]
+		local drill = kitModel("ExtractorDrill")
+		if drill then
+			local d = drill:FindFirstChildWhichIsA("MeshPart", true) :: MeshPart
+			d.Parent = m
+			drill:Destroy()
+			d.CFrame = cf * CFrame.new(0, 1.6 + d.Size.Y / 2, 0)
+			d.Color = gemColor
+			d.Material = Enum.Material.Glass
+			d.Transparency = 0.1
+			d.CanCollide = false
+			d:AddTag("Spin")
+			d:SetAttribute("SpinAxis", "Y")
+			d:SetAttribute("SpinSpeed", 1.5 + level)
+		end
+		-- crystals collecting in the side tank
+		for i = 1, 2 + level * 2 do
+			part(m, { Name = "TankGem", Size = Vector3.new(0.5, 0.8, 0.5), CFrame = cf * CFrame.new(2.6 + math.sin(i * 2.1) * 0.5, 1.8 + i * 0.32, -2.2 + math.cos(i * 2.1) * 0.5) * CFrame.Angles(i, i * 2, 0), Color = gemColor, Material = Enum.Material.Glass, CanCollide = false })
+		end
+		local base = anchorPart(m, cf * CFrame.new(0, 1, 0), "Base")
+		local l = Instance.new("PointLight")
+		l.Color = gemColor
+		l.Range = 14
+		l.Brightness = 1
+		l.Parent = base
+		local t = label(base, "", 9, 1.8, 10.5, Color3.fromRGB(255, 225, 90))
+		t.Name = "StoredLabel"
+		t.Text = `{stored} coins ready`
+		prompt(base, "Extractor", "Collect", `Extractor Lv{level}`, plot)
+	end
+	m.Parent = parent
+	return true
+end
+
+local function beaconMesh(parent: Instance, cf: CFrame, level: number, plot: number): boolean
+	local m = Instance.new("Model")
+	m.Name = "Beacon"
+	local at = cf * CFrame.new(8, 0, 0)
+	if not placeKit("Beacon", m, at) then
+		return false
+	end
+	local gemModel = kitModel("Gem")
+	local top: BasePart = anchorPart(m, at * CFrame.new(0, 11, 0), "Top")
+	if gemModel then
+		local g = gemModel:FindFirstChildWhichIsA("MeshPart", true) :: MeshPart
+		g.Parent = m
+		gemModel:Destroy()
+		g.Size *= 0.9
+		g.CFrame = at * CFrame.new(0, 11.2, 0)
+		g.Color = level > 0 and Color3.fromRGB(255, 120, 210) or Color3.fromRGB(150, 140, 170)
+		g.Material = level > 0 and Enum.Material.Glass or Enum.Material.SmoothPlastic
+		g.CanCollide = false
+		g:SetAttribute("Bob", true)
+		top = g
+	end
+	if level > 0 then
+		local l = Instance.new("PointLight")
+		l.Color = Color3.fromRGB(255, 120, 210)
+		l.Range = 18
+		l.Brightness = 1.4
+		l.Parent = top
+	end
+	local base = anchorPart(m, at * CFrame.new(0, 1, 0), "Base")
+	label(base, level == 0 and "RIFT BEACON (unbuilt)" or `RIFT BEACON Lv{level}`, 9, 1.6, 13)
+	prompt(base, "Beacon", level == 0 and "Build" or "Upgrade", "Rift Beacon", plot)
+	m.Parent = parent
+	return true
+end
+
+local function benchMesh(parent: Instance, cf: CFrame, plot: number): boolean
+	local m = Instance.new("Model")
+	m.Name = "UpgradeBench"
+	if not placeKit("UpgradeStation", m, cf) then
+		return false
+	end
+	local base = anchorPart(m, cf * CFrame.new(0, 3, 0), "Top")
+	-- floating upgrade arrow hologram
+	local arrow = part(m, { Name = "Arrow", Size = Vector3.new(0.9, 1.4, 0.3), CFrame = cf * CFrame.new(0, 6.6, 1.4), Color = Color3.fromRGB(110, 255, 150), Material = Enum.Material.Glass, Transparency = 0.15, CanCollide = false })
+	arrow:SetAttribute("Bob", true)
+	label(base, "UPGRADES", 7, 1.6, 6.8, Color3.fromRGB(255, 225, 90))
+	prompt(base, "Upgrades", "Upgrades", "Upgrade Station", plot)
+	m.Parent = parent
+	return true
+end
+
+
 local function buildIncubator(parent: Instance, cf: CFrame, level: number, plot: number)
+	if incubatorMesh(parent, cf, level, plot) then
+		return
+	end
 	local m = Instance.new("Model")
 	m.Name = "Incubator"
 	local base = part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 10, 10), CFrame = cf * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(235, 225, 205), Material = Enum.Material.Limestone })
@@ -134,6 +302,9 @@ local function buildIncubator(parent: Instance, cf: CFrame, level: number, plot:
 end
 
 local function buildExtractor(parent: Instance, cf: CFrame, level: number, plot: number, stored: number)
+	if extractorMesh(parent, cf, level, plot, stored) then
+		return
+	end
 	local m = Instance.new("Model")
 	m.Name = "Extractor"
 	local base = part(m, { Size = Vector3.new(8, 1, 8), CFrame = cf * CFrame.new(0, 0.5, 0), Color = Color3.fromRGB(120, 110, 100), Material = Enum.Material.Cobblestone })
@@ -174,6 +345,9 @@ local function buildExtractor(parent: Instance, cf: CFrame, level: number, plot:
 end
 
 local function buildBeacon(parent: Instance, cf: CFrame, level: number, plot: number)
+	if beaconMesh(parent, cf, level, plot) then
+		return
+	end
 	local m = Instance.new("Model")
 	m.Name = "Beacon"
 	local h = level == 0 and 4 or (level == 1 and 9 or 13)
@@ -194,6 +368,9 @@ local function buildBeacon(parent: Instance, cf: CFrame, level: number, plot: nu
 end
 
 local function buildBench(parent: Instance, cf: CFrame, plot: number)
+	if benchMesh(parent, cf, plot) then
+		return
+	end
 	local m = Instance.new("Model")
 	m.Name = "UpgradeBench"
 	local top = part(m, { Size = Vector3.new(7, 0.8, 3.6), CFrame = cf * CFrame.new(0, 3, 0), Color = Color3.fromRGB(150, 104, 68), Material = Enum.Material.WoodPlanks })
@@ -231,15 +408,26 @@ local function buildDisplays(parent: Instance, plot: number, data: any)
 		if cf and i <= slots then
 			local m = Instance.new("Model")
 			m.Name = "Display" .. i
-			local base = part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.6, 6, 6), CFrame = cf * CFrame.new(0, 0.8, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(235, 225, 205), Material = Enum.Material.Marble })
+			local ped = placeKit("Pedestal", m, cf)
+			local base = if ped
+				then anchorPart(m, cf * CFrame.new(0, 1, 0), "Base")
+				else part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.6, 6, 6), CFrame = cf * CFrame.new(0, 0.8, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(235, 225, 205), Material = Enum.Material.Marble })
 			local uid = data.displays[i]
 			local pet = uid and data.pets[uid]
 			if pet then
 				local def = Creatures.ById[pet.id]
-				part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 5, 5), CFrame = cf * CFrame.new(0, 1.7, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Creatures.RARITY_COLOR[def.rarity], Material = Enum.Material.Neon, CanCollide = false })
+				if ped then
+					for _, d in ped:GetDescendants() do
+						if d:IsA("MeshPart") and d:GetAttribute("Tag") == "Accent" then
+							d.Color = Creatures.RARITY_COLOR[def.rarity]
+						end
+					end
+				else
+					part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 5, 5), CFrame = cf * CFrame.new(0, 1.7, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Creatures.RARITY_COLOR[def.rarity], Material = Enum.Material.Neon, CanCollide = false })
+				end
 				local model = CreatureVisual.build(pet.id, 1.25)
 				-- creatures face -Z, like the plot frame, so they look towards the island center
-				model:PivotTo(cf * CFrame.new(0, 1.9 + (model:GetAttribute("Floating") and 0.6 or 0), 0))
+				model:PivotTo(cf * CFrame.new(0, (ped and 2.25 or 1.9) + (model:GetAttribute("Floating") and 0.6 or 0), 0))
 				model.Parent = m
 				label(base, def.name, 5, 1, 7, Creatures.RARITY_COLOR[def.rarity])
 			end
@@ -425,6 +613,9 @@ local function onCharacter(player: Player, char: Model)
 end
 
 local function assign(player: Player)
+	if playerPlot[player] then
+		return playerPlot[player]
+	end
 	for i = 1, Layout.PLOT_COUNT do
 		if not plotOwner[i] then
 			plotOwner[i] = player
@@ -478,6 +669,10 @@ function IslandService.start()
 		built[player] = nil
 	end)
 	PlayerData.onLoaded(function(player, data)
+		-- PlayerAdded handler order is not guaranteed: the save can finish loading before assign ran
+		if not playerPlot[player] then
+			assign(player)
+		end
 		refresh(player, data)
 		applySpeed(player, data)
 		if player.Character then

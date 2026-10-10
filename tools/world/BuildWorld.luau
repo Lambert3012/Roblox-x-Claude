@@ -241,6 +241,11 @@ local function buildHub(world: Instance)
 		tile(plaza, CFrame.new(p) * CFrame.Angles(0, -a, 0), Vector3.new(9, 0.35, Layout.ROUTE_R * math.pi * 2 / segs + 0.6), Color3.fromRGB(170, 150, 130))
 	end
 	-- rift altar
+	local altarMesh = Decor.riftModel("Altar")
+	if altarMesh then
+		altarMesh:PivotTo(CFrame.new(top))
+		altarMesh.Parent = plaza
+	end
 	for i, d in { { 18, 1.6, Color3.fromRGB(225, 215, 200) }, { 13, 1.4, Color3.fromRGB(205, 195, 180) }, { 8, 1.2, Color3.fromRGB(120, 90, 170) } } do
 		Kit.part({
 			Shape = Enum.PartType.Cylinder,
@@ -248,6 +253,8 @@ local function buildHub(world: Instance)
 			CFrame = CFrame.new(top + Vector3.new(0, (i - 1) * 1.4 + 0.8, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 			Color = d[3],
 			Material = i == 3 and Enum.Material.Marble or Enum.Material.Limestone,
+			Transparency = altarMesh and 1 or 0,
+			CanCollide = altarMesh == nil,
 			Parent = plaza,
 		})
 	end
@@ -287,6 +294,26 @@ local function buildHub(world: Instance)
 				Parent = ringModel,
 			})
 		end
+	end
+	local ringMesh = Decor.riftModel("RiftRing")
+	if ringMesh then
+		for _, c in ringModel:GetChildren() do
+			if c.Name ~= "Pivot" then
+				c:Destroy()
+			end
+		end
+		local rcf = ringMesh:GetBoundingBox()
+		ringMesh.WorldPivot = rcf
+		ringMesh:PivotTo(CFrame.new(ringCenter))
+		for _, d in ringMesh:GetDescendants() do
+			if d:IsA("MeshPart") then
+				d.CanCollide = false
+				if d:GetAttribute("Tag") == "Horn" then
+					d.Color = Color3.fromRGB(96, 74, 150)
+				end
+			end
+		end
+		ringMesh.Parent = ringModel
 	end
 	ringModel:AddTag("SpinModel")
 	ringModel:SetAttribute("SpinSpeed", 0.25)
@@ -342,7 +369,19 @@ local function buildHub(world: Instance)
 	for i = 0, 3 do
 		local a = math.rad(45 + i * 90)
 		local p = G(top + Layout.dir(a) * 22)
+		local ob = Decor.riftModel("Obelisk")
+		if ob then
+			ob:PivotTo(CFrame.new(p) * CFrame.Angles(0, a, 0))
+			for _, d in ob:GetDescendants() do
+				if d:IsA("MeshPart") and d:GetAttribute("Tag") == "Horn" then
+					d.Color = Color3.fromRGB(96, 74, 150)
+				end
+			end
+			ob.Parent = plaza
+		end
 		Kit.part({
+			Transparency = ob and 1 or 0,
+			CanCollide = ob == nil,
 			Size = Vector3.new(3, 10, 3),
 			CFrame = CFrame.new(p + Vector3.new(0, 5, 0)) * CFrame.Angles(0, a, 0),
 			Color = Color3.fromRGB(80, 64, 120),
@@ -351,7 +390,7 @@ local function buildHub(world: Instance)
 		})
 		local gem = Kit.part({
 			Size = Vector3.new(2, 2, 2),
-			CFrame = CFrame.new(p + Vector3.new(0, 12, 0)) * CFrame.Angles(math.pi / 4, a, math.pi / 4),
+			CFrame = CFrame.new(p + Vector3.new(0, ob and 12.6 or 12, 0)) * CFrame.Angles(math.pi / 4, a, math.pi / 4),
 			Color = Color3.fromRGB(120, 240, 255),
 			Material = Enum.Material.Neon,
 			CanCollide = false,

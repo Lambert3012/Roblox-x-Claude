@@ -11,17 +11,19 @@ local RiftAssets = require(script.Parent.RiftAssets)
 
 -- Rift kit: MeshParts are named "<Asset>_<Tag>"; the tag decides color and material.
 local RIFT_TAGS: { [string]: { Color3 | Enum.Material | number } } = {
-	Gold = { Color3.fromRGB(255, 196, 64), Enum.Material.SmoothPlastic, 0 },
-	Gold2 = { Color3.fromRGB(236, 150, 42), Enum.Material.SmoothPlastic, 0 },
-	Stone = { Color3.fromRGB(240, 230, 214), Enum.Material.SmoothPlastic, 0 },
-	Stone2 = { Color3.fromRGB(212, 200, 184), Enum.Material.SmoothPlastic, 0 },
-	Horn = { Color3.fromRGB(86, 74, 118), Enum.Material.SmoothPlastic, 0 },
+	Gold = { Color3.fromRGB(255, 200, 80), Enum.Material.Metal, 0 },
+	Gold2 = { Color3.fromRGB(236, 160, 60), Enum.Material.Metal, 0 },
+	Stone = { Color3.fromRGB(226, 212, 190), Enum.Material.Limestone, 0 },
+	Stone2 = { Color3.fromRGB(196, 180, 160), Enum.Material.Limestone, 0 },
+	Horn = { Color3.fromRGB(86, 74, 118), Enum.Material.Slate, 0 },
 	Gem = { Color3.fromRGB(110, 235, 255), Enum.Material.Glass, 0.05 },
 	Crystal = { Color3.fromRGB(140, 230, 255), Enum.Material.Glass, 0.12 },
 	Glow = { Color3.fromRGB(255, 140, 220), Enum.Material.Neon, 0.2 },
-	Wood = { Color3.fromRGB(150, 100, 64), Enum.Material.SmoothPlastic, 0 },
+	Wood = { Color3.fromRGB(150, 100, 64), Enum.Material.Wood, 0 },
 	Grip = { Color3.fromRGB(96, 64, 140), Enum.Material.SmoothPlastic, 0 },
-	Dark = { Color3.fromRGB(40, 34, 60), Enum.Material.SmoothPlastic, 0 },
+	Dark = { Color3.fromRGB(58, 52, 78), Enum.Material.Metal, 0 },
+	Glass = { Color3.fromRGB(200, 236, 255), Enum.Material.Glass, 0.55 },
+	Accent = { Color3.fromRGB(150, 100, 230), Enum.Material.SmoothPlastic, 0 },
 }
 
 local function finishRift(model: Model)

@@ -8,12 +8,12 @@ local STYLES = {
 	Meadow = {
 		shards = { Color3.fromRGB(150, 255, 210), Color3.fromRGB(255, 235, 140), Color3.fromRGB(255, 170, 220) },
 		core = Color3.fromRGB(200, 255, 235),
-		rock = Color3.fromRGB(140, 128, 118),
+		rock = Color3.fromRGB(176, 164, 150),
 	},
 	Caverns = {
 		shards = { Color3.fromRGB(100, 190, 255), Color3.fromRGB(170, 130, 255), Color3.fromRGB(120, 240, 255) },
 		core = Color3.fromRGB(180, 230, 255),
-		rock = Color3.fromRGB(80, 90, 120),
+		rock = Color3.fromRGB(110, 120, 150),
 	},
 	Void = {
 		shards = { Color3.fromRGB(150, 70, 255), Color3.fromRGB(230, 90, 255), Color3.fromRGB(90, 60, 200) },
@@ -68,11 +68,65 @@ local function shard(parent: Instance, base: CFrame, w: number, h: number, color
 	return body
 end
 
+-- Smooth Blender cluster (ServerStorage.RiftKit.CrystalSmall/Big) tinted with the zone palette.
+local function meshCrystal(big: boolean, style: any, pos: Vector3, rng: Random): Model?
+	local kit = game:GetService("ServerStorage"):FindFirstChild("RiftKit")
+	local src = kit and kit:FindFirstChild(big and "CrystalBig" or "CrystalSmall")
+	if not src then
+		return nil
+	end
+	local m = src:Clone() :: Model
+	m.Name = "Crystal"
+	local color = style.shards[rng:NextInteger(1, #style.shards)]
+	for _, p in m:GetDescendants() do
+		if p:IsA("MeshPart") then
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			local tagName = p:GetAttribute("Tag")
+			if tagName == "Crystal" then
+				p.Color = color
+				p.Material = Enum.Material.Glass
+				p.Transparency = 0.12
+			elseif tagName == "Core" then
+				p.Color = style.core
+				p.Material = Enum.Material.Neon
+				p.Transparency = 0.25
+			elseif tagName == "Rock" then
+				p.Color = style.rock
+				p.Material = Enum.Material.Slate
+			end
+		end
+	end
+	m:PivotTo(CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+	local scale = big and 1.7 or 1
+	local hitbox = part({
+		Name = "Hitbox",
+		Size = Vector3.new(4.5, 6, 4.5) * scale,
+		CFrame = CFrame.new(pos + Vector3.new(0, 3 * scale, 0)),
+		Transparency = 1,
+		CanQuery = true,
+		CanCollide = true,
+	}, m)
+	m.PrimaryPart = hitbox
+	local light = Instance.new("PointLight")
+	light.Color = style.core
+	light.Range = big and 14 or 9
+	light.Brightness = 0.8
+	light.Shadows = false
+	light.Parent = hitbox
+	return m
+end
+
 -- kind: Economy crystal kind; zone selects the palette; big kinds get a larger cluster.
 function CrystalModel.build(kind: string, zone: string, pos: Vector3, seed: number): Model
 	local style = STYLES[zone] or STYLES.Meadow
 	local big = string.find(kind, "Big") ~= nil
 	local rng = Random.new(seed)
+	local mesh = meshCrystal(big, style, pos, rng)
+	if mesh then
+		return mesh
+	end
 	local m = Instance.new("Model")
 	m.Name = "Crystal"
 	local scale = big and 1.7 or 1

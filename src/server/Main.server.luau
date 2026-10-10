@@ -10,13 +10,15 @@ Remotes.createAll()
 -- gentle wind: drives terrain grass, particles with wind drag and the clouds
 workspace.GlobalWind = Vector3.new(9, 0, 5)
 
+local builders = ServerStorage:WaitForChild("WorldBuilders")
+-- the island buildings and the pick need the mesh kits even when the world was prebuilt
+if not ServerStorage:FindFirstChild("RiftKit") or not ServerStorage:FindFirstChild("NatureKit") then
+	local ok, res = pcall(require(builders:WaitForChild("LoadKits")))
+	print(`[RiftRush] kits: {ok and res or ("failed: " .. tostring(res))}`)
+end
+
 if not workspace:FindFirstChild("World") then
 	local t = os.clock()
-	local builders = ServerStorage:WaitForChild("WorldBuilders")
-	if not ServerStorage:FindFirstChild("NatureKit") then
-		local ok, res = pcall(require(builders:WaitForChild("LoadKits")))
-		print(`[RiftRush] nature kit: {ok and res or ("failed: " .. tostring(res))}`)
-	end
 	require(builders:WaitForChild("BuildWorld"))()
 	print(`[RiftRush] world built in {math.floor((os.clock() - t) * 10) / 10}s`)
 end

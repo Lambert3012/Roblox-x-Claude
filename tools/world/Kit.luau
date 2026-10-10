@@ -307,6 +307,30 @@ function Kit.grassTufts(parent: Instance, pos: Vector3, radius: number, color: C
 end
 
 function Kit.lamp(parent: Instance, pos: Vector3, color: Color3)
+	local kit = ServerStorage:FindFirstChild("RiftKit")
+	local src = kit and kit:FindFirstChild("Lamp")
+	if src then
+		local lm = src:Clone() :: Model
+		lm:PivotTo(CFrame.new(pos) * CFrame.Angles(0, (pos.X * 7 + pos.Z * 3) % 6.28, 0))
+		lm.Parent = parent
+		local glass: BasePart? = nil
+		for _, d in lm:GetDescendants() do
+			if d:IsA("MeshPart") and d:GetAttribute("Tag") == "Glass" then
+				glass = d
+				d.Color = Color3.fromRGB(255, 226, 170)
+				d.Transparency = 0.25
+			end
+		end
+		if glass then
+			local flame = Kit.part({ Name = "Flame", Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.55, 0.4), CFrame = glass.CFrame, Color = color, Material = Enum.Material.Neon, Transparency = 0.3, CanCollide = false, CastShadow = false, Parent = lm })
+			local light = Instance.new("PointLight")
+			light.Color = color
+			light.Range = 13
+			light.Brightness = 0.9
+			light.Parent = flame
+		end
+		return lm
+	end
 	local m = Kit.model("Lamp", parent)
 	local wood = Color3.fromRGB(112, 78, 52)
 	local iron = Color3.fromRGB(58, 52, 60)
