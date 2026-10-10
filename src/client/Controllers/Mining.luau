@@ -197,6 +197,39 @@ local function cameraKick(strength: number)
 	end)
 end
 
+-- Visual scaling of server crystals. Model:ScaleTo is relative to an internal scale factor that the
+-- client and server can disagree on (lucky crystals are 1.25, the titan 3.2), which left crystals
+-- shrunk or 20x oversized. Instead every part is set from its size/offset cached on first use, so
+-- scale 1 always restores exactly what the server built.
+type PartRest = { part: BasePart, size: Vector3, offset: CFrame }
+type Rest = { pivot: CFrame, parts: { PartRest } }
+local rests: { [Model]: Rest } = setmetatable({}, { __mode = "k" }) :: any
+
+local function restOf(model: Model): Rest
+	local r = rests[model]
+	if not r then
+		local pivot = model:GetPivot()
+		local parts = {}
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") then
+				table.insert(parts, { part = d, size = d.Size, offset = pivot:ToObjectSpace(d.CFrame) })
+			end
+		end
+		r = { pivot = pivot, parts = parts }
+		rests[model] = r
+	end
+	return r :: Rest
+end
+
+local function scaleModel(model: Model, sc: number)
+	local r = restOf(model)
+	for _, p in r.parts do
+		local o = p.offset
+		p.part.Size = p.size * sc
+		p.part.CFrame = r.pivot * (o - o.Position + o.Position * sc)
+	end
+end
+
 -- White flash + quick scale punch on the crystal that was hit.
 local function punch(model: Model, big: boolean)
 	local hl = model:FindFirstChild("HitFlash") :: Highlight?
@@ -220,9 +253,9 @@ local function punch(model: Model, big: boolean)
 	task.spawn(function()
 		local seq = big and { 1.12, 0.94, 1.03, 1 } or { 1.08, 0.96, 1.02, 1 }
 		for _, sc in seq do
-			pcall(function()
-				model:ScaleTo(sc)
-			end)
+			if model.Parent then
+				scaleModel(model, sc)
+			end
 			task.wait(0.03)
 		end
 		model:SetAttribute("Punching", nil)
@@ -580,24 +613,22 @@ local function onCrystalAdded(m: Instance)
 		if not model.Parent then
 			return
 		end
-		local ok = pcall(function()
-			model:ScaleTo(0.05)
-		end)
-		if not ok then
+		if model:GetAttribute("Punching") then
 			return
 		end
+		model:SetAttribute("Punching", true) -- no hit punch while it pops in
+		restOf(model)
 		local t0 = os.clock()
 		while model.Parent do
 			local t = math.min(1, (os.clock() - t0) / 0.45)
 			local s = 1 + 2.70158 * (t - 1) ^ 3 + 1.70158 * (t - 1) ^ 2 -- back-out
-			pcall(function()
-				model:ScaleTo(math.max(0.05, s))
-			end)
+			scaleModel(model, if t >= 1 then 1 else math.max(0.05, s))
 			if t >= 1 then
 				break
 			end
 			RunService.RenderStepped:Wait()
 		end
+		model:SetAttribute("Punching", nil)
 	end)
 end
 
