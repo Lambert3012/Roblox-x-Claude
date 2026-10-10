@@ -36,6 +36,8 @@ CreatureAssets.Ids = {
 	Voidfang = 71590296214201,
 	Voltkit = 80335106198991,
 	Wispling = 95222138148079,
+	Solcub = 81908996718449,
+	Riftdrake = 96983005050336,
 } :: { [string]: number }
 
 CreatureAssets.Palette = {
@@ -55,6 +57,8 @@ CreatureAssets.Palette = {
 	Eclipsar = { EyeBall = { c(240, 232, 250), M.SmoothPlastic, 0 }, Iris = { c(150, 70, 230), M.Neon, 0.1 }, Ring = { c(255, 200, 80), M.Metal, 0 }, Tentacle = { c(90, 50, 150), M.SmoothPlastic, 0 } },
 	Voidfang = { Body = { c(48, 30, 80), M.SmoothPlastic, 0 }, Mane = { c(70, 44, 120), M.SmoothPlastic, 0 }, Wing = { c(80, 40, 130), M.SmoothPlastic, 0.05 }, Glow = { c(210, 110, 255), M.Neon, 0 }, Iris = { c(220, 120, 255), M.Neon, 0 } },
 	Starweaver = { Body = { c(255, 200, 90), M.Metal, 0 }, Leg = { c(240, 180, 70), M.Metal, 0 }, Halo = { c(255, 240, 170), M.Neon, 0 }, Star = { c(255, 250, 200), M.Neon, 0 }, Iris = { c(90, 170, 255), M.Neon, 0 } },
+	Solcub = { Body = { c(255, 200, 90), M.SmoothPlastic, 0 }, Muzzle = { c(255, 236, 190), M.SmoothPlastic, 0 }, Mane = { c(240, 96, 30), M.SmoothPlastic, 0 }, Flame = { c(255, 210, 70), M.Neon, 0.05 }, Nose = { c(110, 50, 40), M.SmoothPlastic, 0 }, Gem = { c(255, 250, 200), M.Neon, 0 }, Iris = { c(255, 140, 30), M.SmoothPlastic, 0 } },
+	Riftdrake = { Body = { c(40, 170, 175), M.SmoothPlastic, 0 }, Belly = { c(255, 120, 220), M.Neon, 0.25 }, Horn = { c(170, 120, 255), M.Glass, 0.05 }, Spike = { c(170, 120, 255), M.Glass, 0.05 }, Wing = { c(230, 90, 200), M.SmoothPlastic, 0.08 }, Bone = { c(26, 110, 120), M.SmoothPlastic, 0 }, Gem = { c(255, 140, 235), M.Neon, 0 }, Nostril = { c(20, 60, 70), M.SmoothPlastic, 0 }, Iris = { c(255, 90, 200), M.Neon, 0 } },
 } :: { [string]: { [string]: Paint } }
 
 function CreatureAssets.paint(id: string, tag: string): Paint?

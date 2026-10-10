@@ -154,6 +154,36 @@ function PetService.grantEgg(player: Player, eggId: string): boolean
 	end) == true
 end
 
+-- Gives a specific creature (rewards). Call inside PlayerData.mutate. Equips it right away when it is
+-- stronger than the weakest equipped one, and plays the hatch reveal from a Rift egg.
+-- Returns the new uid, or nil when the creature inventory is full.
+function PetService.giveCreature(player: Player, data: any, id: string): string?
+	if Stats.countPets(data) >= Economy.PET_INVENTORY_CAP then
+		return nil
+	end
+	local isNew = not data.discovered[id]
+	data.discovered[id] = true
+	local uid = newPet(data, id)
+	local power = Creatures.power(id, false)
+	if #data.equipped < Stats.petSlots(data) then
+		table.insert(data.equipped, uid)
+	else
+		local weakest, weakestPower = nil, math.huge
+		for i, u in data.equipped do
+			local pet = data.pets[u]
+			local p = pet and Creatures.power(pet.id, pet.golden) or 0
+			if p < weakestPower then
+				weakest, weakestPower = i, p
+			end
+		end
+		if weakest and power > weakestPower then
+			data.equipped[weakest] = uid
+		end
+	end
+	PlayerData.fx(player, "Hatch", { egg = "Rift", results = { { uid = uid, id = id, new = isNew } }, quick = false })
+	return uid
+end
+
 local function syncAttributes(player: Player, data: any)
 	local ids = {}
 	for _, uid in data.equipped do

@@ -89,6 +89,19 @@ function Stats.sellBreakdown(data: any): { count: number, base: number, petBonus
 	}
 end
 
+-- Daily login streak. `now` is a unix time (server time on both sides). Returns whether a reward
+-- can be claimed, which streak day (1-7) it would be, and the seconds until the next UTC day.
+function Stats.daily(data: any, now: number): (boolean, number, number)
+	local today = now // 86400
+	local d = data.daily
+	local canClaim = today > d.last
+	local nextDay = (today - d.last == 1 and d.streak < 7) and d.streak + 1 or 1
+	if not canClaim then
+		nextDay = d.streak
+	end
+	return canClaim, nextDay, (today + 1) * 86400 - now
+end
+
 function Stats.bestZone(data: any): number
 	local best = 1
 	for i, z in Economy.Zones do

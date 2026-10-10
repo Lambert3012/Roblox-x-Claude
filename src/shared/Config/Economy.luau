@@ -260,4 +260,25 @@ function Economy.expeditionCoins(power: number, dur: number, zone: number): numb
 	return math.floor((25 + power) * Economy.Expedition.MULT[dur] * ({ 1, 5, 25 })[zone])
 end
 
+-- Daily login streak: 7 days, missing a UTC day starts over at day 1. Coins scale with the best zone;
+-- egg = "zone" gives the egg of your best zone, otherwise the named egg.
+Economy.Daily = {
+	{ coins = 250 },
+	{ pet = "Riftdrake" }, -- the big reason to come back tomorrow
+	{ egg = "zone", eggs = 1 },
+	{ coins = 1200 },
+	{ egg = "zone", eggs = 2 },
+	{ coins = 3000 },
+	{ coins = 5000, egg = "Rift", eggs = 1 },
+}
+Economy.DAILY_ZONE_EGG = { "Meadow", "Crystal", "Void" }
+Economy.DAILY_PET_FALLBACK = 1500 -- coins (x zone factor) if the creature inventory is full
+
+-- Playtime gift: an exclusive creature after this many seconds of total playtime
+Economy.PLAYTIME_GIFT = { id = "Solcub", seconds = 30 * 60 }
+
+function Economy.dailyCoins(day: number, zone: number): number
+	return (Economy.Daily[day].coins or 0) * ({ 1, 5, 25 })[zone]
+end
+
 return Economy

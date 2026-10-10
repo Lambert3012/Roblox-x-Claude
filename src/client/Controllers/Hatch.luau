@@ -24,6 +24,23 @@ local overlay: Frame
 
 local function eggModel(eggId: string): Model
 	local egg = Creatures.Eggs[eggId]
+	-- smooth Blender egg (copied to ReplicatedStorage by LoadKits), painted in this egg's colors
+	local mesh = ReplicatedStorage:FindFirstChild("EggMesh")
+	if mesh then
+		local em = mesh:Clone() :: Model
+		for _, d in em:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				if d:GetAttribute("Tag") == "Accent" then
+					d.Color = egg.color
+					d.Material = Enum.Material.SmoothPlastic
+				elseif d:GetAttribute("Tag") == "Crystal" then
+					d.Color = egg.accent
+				end
+			end
+		end
+		return em
+	end
 	local m = Instance.new("Model")
 	local e = new("Part", { Name = "Shell", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2.5, 2), Color = egg.color, Anchored = true, Parent = m })
 	m.PrimaryPart = e

@@ -24,7 +24,7 @@ local Missions: { Mission } = {
 	{ id = "m16", text = "Unlock the Void Summit", stat = "zones", target = 3, coins = 30000, xp = 2500 },
 	{ id = "m17", text = "Reach level 15", stat = "level", target = 15, coins = 50000, xp = 0 },
 	{ id = "m18", text = "Rebirth once", stat = "rebirths", target = 1, coins = 25000, xp = 3000 },
-	{ id = "m19", text = "Discover every creature", stat = "discovered", target = 16, coins = 500000, xp = 20000 },
+	{ id = "m19", text = "Discover every creature", stat = "discovered", target = 18, coins = 500000, xp = 20000 },
 }
 
 return Missions

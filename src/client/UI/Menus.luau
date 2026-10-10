@@ -36,6 +36,7 @@ local TITLES = {
 	Settings = "Settings",
 	Zone = "Unlock Zone",
 	Expedition = "Expeditions",
+	Daily = "Daily Rewards",
 }
 local COLORS = {
 	Pets = C.orange,
@@ -47,6 +48,7 @@ local COLORS = {
 	Settings = C.grey,
 	Zone = C.blue,
 	Expedition = Color3.fromRGB(70, 170, 150),
+	Daily = Color3.fromRGB(240, 160, 40),
 }
 
 -- shared UI state per menu (selected creature, tab...)
@@ -797,6 +799,69 @@ builders.Expedition = function(root, data, args)
 			end
 		end)
 	end
+end
+
+-- DAILY REWARDS ---------------------------------------------------------------------------------
+
+builders.Daily = function(root, data)
+	local now = workspace:GetServerTimeNow()
+	local can, today, untilNext = Stats.daily(data, now)
+	local zone = Stats.bestZone(data)
+	Theme.text({ Size = UDim2.new(1, 0, 0, 26), Text = "Come back every day - miss one and the streak starts over!", TextColor3 = C.ink, Font = Theme.FONT_BODY, MaxSize = 19, Parent = root })
+	local row = new("Frame", { Size = UDim2.new(1, 0, 0, 300), Position = UDim2.fromOffset(0, 36), BackgroundTransparency = 1, Parent = root })
+	Theme.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center).Parent = row
+	for day, r in Economy.Daily do
+		local claimed = can and day < today or (not can and day <= today)
+		local isToday = can and day == today
+		local special = r.pet ~= nil
+		local w = special and 150 or 100
+		local bg = claimed and Color3.fromRGB(214, 226, 214) or (special and Color3.fromRGB(255, 226, 246) or C.panel)
+		local card = Theme.panel({ Size = UDim2.fromOffset(w, isToday and 300 or 280), Color = bg, Radius = 16, StrokeWidth = isToday and 5 or 3, LayoutOrder = day, Parent = row })
+		if isToday then
+			-- today glows gold (recolor the panel's own stroke; a second UIStroke would be ignored)
+			local st = card:FindFirstChildOfClass("UIStroke")
+			if st then
+				st.Color = C.coin
+			end
+		end
+		Theme.text({ Size = UDim2.new(1, -10, 0, 26), Position = UDim2.fromOffset(5, 6), Text = `DAY {day}`, TextColor3 = special and Color3.fromRGB(220, 60, 150) or C.ink, MaxSize = 22, Parent = card })
+		local art = new("Frame", { Size = UDim2.new(1, -10, 0, special and 140 or 90), Position = UDim2.fromOffset(5, 36), BackgroundTransparency = 1, Parent = card })
+		local label: string
+		if r.pet then
+			local def = Creatures.ById[r.pet]
+			local glow = new("Frame", { Size = UDim2.fromOffset(120, 120), Position = UDim2.new(0.5, 0, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Creatures.RARITY_COLOR[def.rarity], BackgroundTransparency = 0.55, Parent = art })
+			new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = glow })
+			local icon = Theme.creatureIcon(r.pet, UDim2.fromScale(1, 1), art)
+			task.spawn(function()
+				while icon.Parent do
+					icon.Rotation = math.sin(os.clock() * 2) * 5
+					glow.Rotation += 1
+					task.wait()
+				end
+			end)
+			rarityTag(card, def.rarity, UDim2.new(0.5, -48, 0, 178))
+			label = `{def.name}\n+{def.bonuses.Mining}% Mining`
+		elseif r.egg then
+			Theme.icon("egg", UDim2.fromScale(1, 1), art)
+			local egg = r.egg == "zone" and Economy.DAILY_ZONE_EGG[zone] or r.egg
+			label = `{r.eggs or 1}x {egg} Egg` .. (r.coins and `\n+{Theme.fmt(Economy.dailyCoins(day, zone))}` or "")
+		else
+			Theme.icon("coin", UDim2.fromScale(1, 1), art)
+			label = `{Theme.fmt(Economy.dailyCoins(day, zone))}\ncoins`
+		end
+		Theme.text({ Size = UDim2.new(1, -10, 0, 48), Position = UDim2.new(0, 5, 0, special and 204 or 132), Text = label, TextColor3 = C.ink, Font = Theme.FONT_BODY, TextWrapped = true, MaxSize = 17, Parent = card })
+		if claimed then
+			Theme.text({ Size = UDim2.new(1, -10, 0, 30), Position = UDim2.new(0, 5, 1, -40), Text = "CLAIMED", TextColor3 = Color3.fromRGB(60, 150, 80), Stroke = 0, MaxSize = 20, Parent = card })
+		elseif not isToday then
+			Theme.icon("lock", UDim2.fromOffset(28, 28), card, { Position = UDim2.new(1, -4, 0, 4), AnchorPoint = Vector2.new(1, 0), ZIndex = 3 })
+		end
+	end
+	local btn = Theme.button({ Size = UDim2.fromOffset(320, 60), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Color = C.green, Text = can and `Claim Day {today}!` or `Next reward in {math.floor(untilNext / 3600)}h {math.floor(untilNext % 3600 / 60)}m`, TextSize = 26, Parent = root }, function()
+		if State.call("Daily", "claim") then
+			Menus.close()
+		end
+	end)
+	Theme.setButton(btn, nil, can and C.green or C.grey, not can)
 end
 
 -- SETTINGS --------------------------------------------------------------------------------------

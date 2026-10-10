@@ -451,7 +451,65 @@ def starweaver():
     b.build()
 
 
+# ---- exclusives (not in eggs): playtime reward + daily streak reward
+
+
+def solcub():
+    """Sun lion cub: golden body, big double flame mane, sun gem on the forehead, flame tail tip."""
+    b = Builder("Solcub")
+    b.blob("Body", (0, 0.35, 0.95), 0.85, (0.95, 1.25, 0.85))
+    b.blob("Body", (0, -0.5, 1.8), 0.95, (1.05, 0.95, 0.95))
+    b.blob("Muzzle", (0, -1.2, 1.55), 0.42, (1.15, 0.9, 0.75))
+    legs4(b, "Body", (-0.42, 0.42), (-0.25, 0.85), 0.75, 0.3)
+    # flame mane: two rings of flame tufts framing the face (outer = deep orange, inner = glowing)
+    for i in range(16):
+        a = i / 16 * math.tau
+        x, z = math.cos(a), math.sin(a)
+        if z < -0.55:
+            continue  # nothing under the chin
+        b.cone("Mane", (x * 1.0, -0.15, 1.85 + z * 0.95), 0.36, 0.0, 1.05, (x, 0.45, z), verts=10)
+        b.cone("Flame", (x * 1.05, -0.32, 1.85 + z * 1.0), 0.2, 0.0, 0.7, (x, 0.2, z), verts=8)
+    b.blob("Mane", (0, 0.05, 1.95), 1.0, (1.15, 0.45, 1.1))
+    for s in (-1, 1):
+        b.blob("Body", (s * 0.72, -0.55, 2.6), 0.24, (1, 0.7, 1))
+    b.sphere("Nose", (0, -1.6, 1.68), 0.12, (1.3, 0.8, 0.8))
+    b.eyes(0.4, -1.15, 2.0, 0.27, iris="Iris")
+    b.crystal("Gem", (0, -1.0, 2.5), (0, -0.55, 1), 0.13, 0.42)
+    b.tube("Body", [Vector((0, 1.2, 1.1)), Vector((0, 1.8, 1.5)), Vector((0, 1.9, 2.2))], [0.14, 0.1, 0.07])
+    b.cone("Mane", (0, 1.92, 2.35), 0.3, 0.0, 0.75, (0, 0.1, 1), verts=10)
+    b.cone("Flame", (0, 1.92, 2.45), 0.18, 0.0, 0.7, (0, 0.1, 1), verts=8)
+    b.build()
+
+
+def riftdrake():
+    """Baby rift dragon: teal body, glowing belly + chest crystal, crystal horns, big wings, crystal tail."""
+    b = Builder("Riftdrake")
+    b.blob("Body", (0, 0.3, 1.25), 0.95, (0.95, 1.35, 0.9))
+    b.blob("Body", (0, -0.75, 2.25), 0.88)
+    b.blob("Body", (0, -1.45, 2.05), 0.45, (0.95, 1.2, 0.75))
+    b.blob("Belly", (0, -0.35, 1.15), 0.8, (0.85, 1.2, 0.85))
+    legs4(b, "Body", (-0.5, 0.5), (-0.2, 1.0), 0.95, 0.32)
+    for s in (-1, 1):
+        b.crystal("Horn", (s * 0.42, -0.55, 2.85), (s * 0.3, 0.45, 1), 0.15, 1.0)
+        # two-lobed wing: big upper membrane + lower one, with a finger bone along the leading edge
+        b.wing("Wing", (s * 0.45, 0.1, 2.05), (s * 3.4, -0.5, 4.8), (s * 2.5, 1.4, 1.9), 0.09)
+        b.wing("Wing", (s * 0.45, 0.4, 1.8), (s * 2.3, 1.2, 1.6), (s * 1.0, 1.3, 1.2), 0.09)
+        # the membrane is a quadratic curve that never reaches its control point: the bone ends at
+        # the curve's outermost point (0.25 root + 0.5 tip + 0.25 back)
+        b.tube("Bone", [Vector((s * 0.45, 0.1, 2.05)), Vector((s * 1.45, -0.1, 3.0)), Vector((s * 2.44, 0.12, 3.39))], [0.11, 0.08, 0.04])
+        b.sphere("Nostril", (s * 0.16, -1.85, 2.15), 0.05, seg=10)
+    b.crystal("Gem", (0, -1.05, 1.55), (0, -1, 0.3), 0.2, 0.5)
+    b.eyes(0.38, -1.42, 2.4, 0.25, iris="Iris")
+    for i in range(4):
+        b.crystal("Spike", (0, 0.1 + i * 0.4, 2.05 - i * 0.12), (0, 0.4, 1), 0.09 - i * 0.012, 0.42 - i * 0.05)
+    b.tube("Body", [Vector((0, 1.3, 1.2)), Vector((0.35, 2.0, 1.1)), Vector((0.1, 2.6, 1.5))], [0.24, 0.15, 0.08])
+    b.crystal("Horn", (0.1, 2.6, 1.5), (0, 0.6, 1), 0.16, 0.75)
+    b.build()
+
+
 CREATURES = {
+    "Solcub": solcub,
+    "Riftdrake": riftdrake,
     "Pebblit": pebblit,
     "Mossling": mossling,
     "Lumipup": lumipup,

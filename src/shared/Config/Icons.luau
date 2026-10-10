@@ -57,6 +57,8 @@ local portraits = {
 	Voidfang = 134572675666295,
 	Voltkit = 102569025495516,
 	Wispling = 73509866059283,
+	Solcub = 84393514463543,
+	Riftdrake = 88264726615583,
 }
 
 local Icons = {}

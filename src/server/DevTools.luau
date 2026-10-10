@@ -220,6 +220,21 @@ return function(DevCommands: any)
 		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res)) .. " | " .. HttpService:JSONEncode({ coins = d.coins, eggs = d.eggs, expeditions = d.expeditions })
 	end)
 
+	-- reward tests: set total playtime (seconds), or the daily streak (last claim N days ago)
+	DevCommands.register("playtime", function(seconds: number)
+		PlayerData.mutate(who(nil), function(d)
+			d.playtime = seconds
+		end)
+		return "ok"
+	end)
+	DevCommands.register("daily", function(streak: number, daysAgo: number)
+		PlayerData.mutate(who(nil), function(d)
+			d.daily = { streak = streak, last = os.time() // 86400 - daysAgo }
+		end)
+		local d = PlayerData.get(who(nil))
+		return HttpService:JSONEncode({ daily = d.daily, coins = d.coins, eggs = d.eggs })
+	end)
+
 	DevCommands.register("tp", function(x: number, y: number, z: number, name: string?)
 		tp(who(name), Vector3.new(x, y, z))
 		return "ok"

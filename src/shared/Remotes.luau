@@ -19,6 +19,7 @@ local KINDS: { [string]: string } = {
 	Heist = "RemoteFunction",
 	Pickaxe = "RemoteFunction",
 	Expedition = "RemoteFunction",
+	Daily = "RemoteFunction",
 	Mine = "RemoteEvent", -- high frequency, fire-and-forget; server answers with Fx
 	Settings = "RemoteEvent",
 	Sprint = "RemoteEvent",

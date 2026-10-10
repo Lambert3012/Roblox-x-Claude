@@ -178,6 +178,16 @@ return function(): string
 			table.insert(failed, `{name}: {result}`)
 		end
 	end
+	-- the egg mesh is also needed on clients (hatch reveal), the rest of RiftKit stays server-side
+	local eggSrc = rift:FindFirstChild("EggMesh")
+	if eggSrc then
+		local RS = game:GetService("ReplicatedStorage")
+		local oldEgg = RS:FindFirstChild("EggMesh")
+		if oldEgg then
+			oldEgg:Destroy()
+		end
+		eggSrc:Clone().Parent = RS
+	end
 	-- creature models go to ReplicatedStorage so clients can render followers
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local CreatureAssets = require(ReplicatedStorage.Shared.Config.CreatureAssets) :: any

@@ -37,6 +37,9 @@ function Schema.default(): any
 		pickaxe = "Rift",
 		expeditions = {},
 		pickaxes = { Rift = true },
+		daily = { streak = 0, last = -1 }, -- last = UTC day number of the last claim
+		playtime = 0, -- seconds played in total
+		gifts = {}, -- one-time reward ids already given
 	}
 end
 
@@ -183,6 +186,14 @@ function Schema.migrate(raw: any): any
 			end
 		end
 	end
+	d.playtime = math.floor(num(raw.playtime, 0, 0))
+	for id, v in map(raw.gifts) do
+		if typeof(id) == "string" and v == true then
+			d.gifts[id] = true
+		end
+	end
+	local dl = map(raw.daily)
+	d.daily = { streak = math.floor(num(dl.streak, 0, 0, 7)), last = math.floor(num(dl.last, -1, -1)) }
 	local s = map(raw.settings)
 	d.settings.sfx = s.sfx ~= false
 	d.settings.music = s.music ~= false

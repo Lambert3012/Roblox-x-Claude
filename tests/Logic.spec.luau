@@ -159,4 +159,32 @@ return function(t: any)
 			t.ok(Economy.xpForLevel(l + 1) > Economy.xpForLevel(l))
 		end
 	end)
+
+	t.test("daily streak continues, resets after a missed day, wraps after day 7", function()
+		local day0 = 20000 * 86400 + 100
+		local d = { daily = { streak = 0, last = -1 } }
+		local can, n = Stats.daily(d, day0)
+		t.ok(can)
+		t.eq(n, 1)
+		d.daily = { streak = 1, last = 20000 }
+		can = Stats.daily(d, day0)
+		t.ok(not can, "same day twice")
+		can, n = Stats.daily(d, day0 + 86400)
+		t.ok(can)
+		t.eq(n, 2)
+		can, n = Stats.daily(d, day0 + 2 * 86400)
+		t.ok(can)
+		t.eq(n, 1, "missed a day")
+		d.daily = { streak = 7, last = 20000 }
+		_, n = Stats.daily(d, day0 + 86400)
+		t.eq(n, 1, "after day 7")
+	end)
+
+	t.test("exclusive creatures are in no egg", function()
+		for _, egg in Creatures.Eggs do
+			for _, c in egg.chances do
+				t.ok(not Creatures.ById[c.id].exclusive, c.id .. " in " .. egg.id)
+			end
+		end
+	end)
 end

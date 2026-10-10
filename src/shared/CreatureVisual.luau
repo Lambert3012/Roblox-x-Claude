@@ -414,6 +414,44 @@ local function kitModel(id: string, scale: number): Model?
 	return m
 end
 
+-- Exclusive creatures carry a signature aura everywhere they appear (followers, stands, reveals).
+CreatureVisual.AURA = {
+	Solcub = { a = Color3.fromRGB(255, 230, 120), b = Color3.fromRGB(255, 110, 30), texture = "rbxasset://textures/particles/fire_main.dds", rise = 2.5 },
+	Riftdrake = { a = Color3.fromRGB(255, 140, 235), b = Color3.fromRGB(90, 230, 220), texture = "rbxasset://textures/particles/sparkles_main.dds", rise = 0.8 },
+} :: { [string]: { a: Color3, b: Color3, texture: string, rise: number } }
+
+local function addAura(m: Model, id: string)
+	local cfg = CreatureVisual.AURA[id]
+	local root = m.PrimaryPart
+	if not cfg or not root then
+		return
+	end
+	local _, size = m:GetBoundingBox()
+	local att = Instance.new("Attachment")
+	att.Name = "Aura"
+	att.Position = Vector3.new(0, size.Y * 0.45, 0)
+	att.Parent = root
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = cfg.texture
+	pe.Color = ColorSequence.new(cfg.a, cfg.b)
+	pe.LightEmission = 0.8
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size.Y * 0.12), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime = NumberRange.new(0.7, 1.3)
+	pe.Rate = 14
+	pe.Speed = NumberRange.new(0.3, 1)
+	pe.Acceleration = Vector3.new(0, cfg.rise, 0)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Shape = Enum.ParticleEmitterShape.Sphere
+	pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	pe.Parent = att
+	local light = Instance.new("PointLight")
+	light.Color = cfg.b
+	light.Range = size.Y * 2.5
+	light.Brightness = 0.8
+	light.Parent = att
+end
+
 -- Returns a Model (unparented) with PrimaryPart "Root" at the bottom center.
 local function goldify(m: Model)
 	local h = Instance.new("Highlight")
@@ -448,6 +486,7 @@ function CreatureVisual.build(id: string, scale: number?): Model
 	end
 	local mesh = kitModel(id, scale or 1)
 	if mesh then
+		addAura(mesh, id)
 		return mesh
 	end
 	local m = Instance.new("Model")
@@ -467,7 +506,9 @@ function CreatureVisual.build(id: string, scale: number?): Model
 end
 
 function CreatureVisual.has(id: string): boolean
-	return builders[id] ~= nil
+	-- newer creatures exist only as Blender kit meshes (no part-built fallback)
+	local CreatureAssets = require(game:GetService("ReplicatedStorage").Shared.Config.CreatureAssets) :: any
+	return builders[id] ~= nil or CreatureAssets.Ids[id] ~= nil
 end
 
 return CreatureVisual

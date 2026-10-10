@@ -34,6 +34,7 @@ export type CreatureDef = {
 	rarity: Rarity,
 	bonuses: { [string]: number },
 	blurb: string,
+	exclusive: string?, -- not in any egg; text says how to get it
 }
 
 local list: { CreatureDef } = {
@@ -55,6 +56,9 @@ local list: { CreatureDef } = {
 	{ id = "Eclipsar", name = "Eclipsar", rarity = "Epic", bonuses = { Mining = 400, Capacity = 60 }, blurb = "A floating eye ringed by an eclipse." },
 	{ id = "Voidfang", name = "Voidfang", rarity = "Legendary", bonuses = { Mining = 900, Sell = 500, Speed = 15 }, blurb = "A mythic shadow beast with violet fangs." },
 	{ id = "Starweaver", name = "Starweaver", rarity = "Mythic", bonuses = { Mining = 1500, Sell = 1500, Capacity = 120, Rift = 100 }, blurb = "Spins new stars out of rift silk." },
+	-- exclusives: never in eggs, earned by playing (Solcub) and coming back (Riftdrake)
+	{ id = "Solcub", name = "Solcub", rarity = "Legendary", bonuses = { Mining = 90, Sell = 60, Speed = 10 }, blurb = "A sun cub whose mane never stops burning.", exclusive = "Play 30 minutes" },
+	{ id = "Riftdrake", name = "Riftdrake", rarity = "Mythic", bonuses = { Mining = 180, Sell = 140, Capacity = 40, Speed = 12 }, blurb = "A baby dragon born in a rift storm.", exclusive = "Daily reward - day 2" },
 }
 
 Creatures.List = list
