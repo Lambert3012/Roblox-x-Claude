@@ -612,6 +612,55 @@ local function buildHub(world: Instance)
 	zonePortal(f, faceCenter(Layout.hubFeature("CavernsPortal")), "Caverns", Color3.fromRGB(120, 200, 255), Color3.fromRGB(90, 190, 255), "CRYSTAL CAVERNS")
 	zonePortal(f, faceCenter(Layout.hubFeature("MinesPortal")), "Mines", Color3.fromRGB(255, 210, 120), Color3.fromRGB(120, 255, 190), "CRYSTAL MINES", "Hub")
 	zonePortal(f, faceCenter(Layout.hubFeature("VoidPortal")), "Void", Color3.fromRGB(220, 140, 255), Color3.fromRGB(170, 80, 255), "VOID SUMMIT")
+	-- leaderboards left and right of the title board (rows filled by LeaderboardService)
+	for _, lb in { { deg = 256, title = "TOP MINERS", stat = "mined", color = Color3.fromRGB(90, 200, 255) }, { deg = 284, title = "TOP SELLERS", stat = "coinsSold", color = Color3.fromRGB(255, 200, 70) } } do
+		local p = G(Layout.HUB + Layout.dir(math.rad(lb.deg)) * 74 + Vector3.new(0, Layout.SURFACE, 0))
+		Decor.clearGrass(p, 6)
+		local cf = faceCenter(p)
+		local m = Kit.model("Leaderboard_" .. lb.stat, f)
+		m:SetAttribute("Stat", lb.stat)
+		m:AddTag("Leaderboard")
+		local mesh = Decor.riftModel("Signboard")
+		if mesh then
+			mesh:ScaleTo(0.82)
+			mesh:PivotTo(cf * CFrame.Angles(0, math.pi, 0))
+			for _, d in mesh:GetDescendants() do
+				if d:IsA("MeshPart") and d:GetAttribute("Tag") == "Accent" then
+					d.Color = Color3.fromRGB(56, 38, 100)
+				end
+			end
+			mesh.Parent = m
+		end
+		local panel = Kit.part({ Name = "Panel", Size = Vector3.new(13, 6.3, 0.2), CFrame = cf * CFrame.new(0, 7.75, -0.65), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
+		local sgl = Instance.new("SurfaceGui")
+		sgl.Face = Enum.NormalId.Front
+		sgl.CanvasSize = Vector2.new(470, 228)
+		sgl.LightInfluence = 0
+		sgl.MaxDistance = 160
+		sgl.Parent = panel
+		local head = Instance.new("TextLabel")
+		head.BackgroundTransparency = 1
+		head.Size = UDim2.new(1, 0, 0, 38)
+		head.Font = Enum.Font.FredokaOne
+		head.TextScaled = true
+		head.Text = lb.title
+		head.TextColor3 = lb.color
+		head.Parent = sgl
+		local hs = Instance.new("UIStroke")
+		hs.Thickness = 3
+		hs.Color = Color3.fromRGB(30, 20, 60)
+		hs.Parent = head
+		local rows = Instance.new("Frame")
+		rows.Name = "Rows"
+		rows.BackgroundTransparency = 1
+		rows.Size = UDim2.new(1, -20, 1, -50)
+		rows.Position = UDim2.fromOffset(10, 44)
+		rows.Parent = sgl
+		local ll = Instance.new("UIListLayout")
+		ll.Padding = UDim.new(0, 4)
+		ll.SortOrder = Enum.SortOrder.LayoutOrder
+		ll.Parent = rows
+	end
 	-- title board
 	local boardPos = G(Layout.hubFeature("Board"))
 	Decor.clearGrass(boardPos, 6)

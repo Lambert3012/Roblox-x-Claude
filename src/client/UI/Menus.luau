@@ -853,7 +853,10 @@ builders.Daily = function(root, data)
 		if claimed then
 			Theme.text({ Size = UDim2.new(1, -10, 0, 30), Position = UDim2.new(0, 5, 1, -40), Text = "CLAIMED", TextColor3 = Color3.fromRGB(60, 150, 80), Stroke = 0, MaxSize = 20, Parent = card })
 		elseif not isToday then
-			Theme.icon("lock", UDim2.fromOffset(28, 28), card, { Position = UDim2.new(1, -4, 0, 4), AnchorPoint = Vector2.new(1, 0), ZIndex = 3 })
+			-- normal cards have room at the bottom; the wide pet card keeps it in the corner
+			local pos = special and UDim2.new(1, -4, 0, 4) or UDim2.new(0.5, 0, 1, -12)
+			local anchor = special and Vector2.new(1, 0) or Vector2.new(0.5, 1)
+			Theme.icon("lock", UDim2.fromOffset(30, 30), card, { Position = pos, AnchorPoint = anchor, ZIndex = 3 })
 		end
 	end
 	local btn = Theme.button({ Size = UDim2.fromOffset(320, 60), Position = UDim2.new(0.5, 0, 1, -8), AnchorPoint = Vector2.new(0.5, 1), Color = C.green, Text = can and `Claim Day {today}!` or `Next reward in {math.floor(untilNext / 3600)}h {math.floor(untilNext % 3600 / 60)}m`, TextSize = 26, Parent = root }, function()
