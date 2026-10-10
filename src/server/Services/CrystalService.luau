@@ -51,6 +51,7 @@ type Crystal = {
 	contrib: { [Player]: number },
 	seed: number,
 	lucky: string?,
+	range: number?,
 }
 
 local crystals: { [number]: Crystal } = {}
@@ -92,7 +93,12 @@ local petTarget: { [Player]: { id: number, t: number } } = {}
 local folder: Folder
 local rng = Random.new()
 
+local titanPayout: (Crystal) -> () = function(_: Crystal) end
+
 local function spawnCrystal(c: Crystal)
+	if c.kind == "Titan" then
+		return -- the titan is spawned by its own event loop
+	end
 	if c.alive then
 		return -- a Crystal Rush may already have respawned it
 	end
@@ -182,6 +188,16 @@ local function payout(c: Crystal)
 	end
 end
 
+-- Titan cleanup: destroys the model and skips the normal respawn timer.
+local function oldModelTitan(c: Crystal): boolean
+	if c.model then
+		c.model:Destroy()
+		c.model = nil
+	end
+	workspace:SetAttribute("TitanHP", nil)
+	return true
+end
+
 -- Applies `dmg` from `player` (hand or pets) to crystal c. Returns true if it broke.
 local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean, crit: boolean?): boolean
 	c.hp -= dmg
@@ -192,13 +208,26 @@ local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean, c
 		if c.model then
 			c.model:SetAttribute("HP", math.max(0, c.hp))
 		end
+		if c.kind == "Titan" then
+			workspace:SetAttribute("TitanHP", math.max(0, c.hp) / c.maxHp)
+		end
 		return false
 	end
 	c.alive = false
 	local oldModel = c.model
 	c.model = nil
 	PlayerData.fxAll("Break", { id = c.id, pos = c.pos, zone = c.zone, kind = c.kind, lucky = c.lucky })
-	payout(c)
+	if c.kind == "Titan" then
+		titanPayout(c)
+		if oldModel then
+			oldModel:Destroy()
+		end
+		oldModelTitan(c)
+		crystals[c.id] = nil
+		return true
+	else
+		payout(c)
+	end
 	if not byPet then
 		charge(player, 6)
 	end
@@ -253,7 +282,7 @@ local function onMine(player: Player, target: any): string?
 	if not data or not data.zones[c.zone] then
 		return "zone"
 	end
-	if not Guard.near(player, c.pos + Vector3.new(0, 3, 0), MINE_RANGE) then
+	if not Guard.near(player, c.pos + Vector3.new(0, 3, 0), c.range or MINE_RANGE) then
 		return "range"
 	end
 	local now = os.clock()
@@ -368,6 +397,7 @@ function CrystalService.start()
 			petTick()
 		end
 	end)
+	CrystalService.startTitans()
 	-- Crystal Rush: everything respawns instantly and pays double for a short time
 	workspace:SetAttribute("RushNext", workspace:GetServerTimeNow() + 120)
 	task.spawn(function()
@@ -389,6 +419,140 @@ function CrystalService.start()
 		end
 	end)
 end
+
+-- Crystal Titan event ------------------------------------------------------------------------------
+local TITAN_INTERVAL = 150
+local TITAN_TIME = 100
+local titan: Crystal? = nil
+local titanEnds = 0
+
+titanPayout = function(c: Crystal)
+	local ranking = {}
+	local total = 0
+	for p, dmg in c.contrib do
+		if p.Parent then
+			table.insert(ranking, { p = p, dmg = dmg })
+			total += dmg
+		end
+	end
+	table.sort(ranking, function(a, b)
+		return a.dmg > b.dmg
+	end)
+	local names = {}
+	for rank, e in ranking do
+		local share = e.dmg / math.max(total, 1)
+		table.insert(names, e.p.DisplayName)
+		PlayerData.mutate(e.p, function(data)
+			local scale = ({ 1, 8, 60 })[Stats.bestZone(data)]
+			local coins = math.floor((600 + 2400 * share) * scale)
+			Progress.addCoins(data, coins)
+			Progress.addXp(data, math.floor(80 + 200 * share))
+			Progress.bump(data, "titans", 1)
+			local egg = rank == 1 and "RareRift" or (rank <= 3 and "Rift" or nil)
+			if egg then
+				local stored = 0
+				for _, n in data.eggs do
+					stored += n
+				end
+				if stored < Economy.MAX_STORED_EGGS then
+					data.eggs[egg] = (data.eggs[egg] or 0) + 1
+				else
+					egg = nil
+				end
+			end
+			PlayerData.fx(e.p, "TitanReward", { rank = rank, coins = coins, egg = egg, share = share, players = #ranking })
+		end)
+	end
+	PlayerData.fxAll("TitanDown", { pos = c.pos, top = names[1] })
+	titan = nil
+	workspace:SetAttribute("TitanEnds", nil)
+	workspace:SetAttribute("TitanNext", workspace:GetServerTimeNow() + TITAN_INTERVAL)
+end
+
+local function spawnTitan()
+	local Layout = require(ReplicatedStorage.Shared.Layout)
+	local pos = Layout.MINES + Vector3.new(0, Layout.SURFACE, 0)
+	local hit = workspace:Raycast(pos + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), (function()
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Include
+		rp.FilterDescendantsInstances = { workspace.Terrain }
+		return rp
+	end)())
+	if hit then
+		pos = hit.Position
+	end
+	local players = math.max(1, #Players:GetPlayers())
+	local id = 100000
+	local c: Crystal = {
+		id = id,
+		kind = "Titan",
+		zone = "Meadow",
+		pos = pos,
+		hp = 0,
+		maxHp = 0,
+		alive = true,
+		model = nil,
+		contrib = {},
+		seed = os.time(),
+		lucky = nil,
+		range = 26,
+	}
+	c.hp = Economy.Crystals.Titan.hp * (0.6 + 0.4 * players)
+	c.maxHp = c.hp
+	local model = CrystalModel.build("MeadowBig", "Caverns", pos, c.seed, "Rainbow")
+	model:ScaleTo(3.2)
+	model.Name = "CrystalTitan"
+	model:SetAttribute("CrystalId", id)
+	model:SetAttribute("Kind", "Titan")
+	model:SetAttribute("Zone", "Meadow")
+	model:SetAttribute("HP", c.hp)
+	model:SetAttribute("MaxHP", c.maxHp)
+	local hb = model:FindFirstChild("Hitbox", true) :: BasePart?
+	if hb then
+		for _, g in hb:GetChildren() do
+			if g:IsA("BillboardGui") then
+				g:Destroy()
+			end
+		end
+	end
+	model.Parent = folder
+	CollectionService:AddTag(model, "Crystal")
+	c.model = model
+	crystals[id] = c
+	titan = c
+	titanEnds = os.clock() + TITAN_TIME
+	workspace:SetAttribute("TitanHP", 1)
+	workspace:SetAttribute("TitanEnds", workspace:GetServerTimeNow() + TITAN_TIME)
+	workspace:SetAttribute("TitanNext", nil)
+	PlayerData.fxAll("TitanSpawn", { pos = pos })
+end
+
+function CrystalService.startTitans()
+	workspace:SetAttribute("TitanNext", workspace:GetServerTimeNow() + 60)
+	task.spawn(function()
+		task.wait(60)
+		while true do
+			if not titan then
+				spawnTitan()
+			end
+			while titan and titan.alive and os.clock() < titanEnds do
+				task.wait(0.5)
+			end
+			if titan and titan.alive then
+				-- escaped: nobody finished it in time
+				titan.alive = false
+				oldModelTitan(titan)
+				crystals[titan.id] = nil
+				titan = nil
+				workspace:SetAttribute("TitanEnds", nil)
+				workspace:SetAttribute("TitanNext", workspace:GetServerTimeNow() + TITAN_INTERVAL)
+				PlayerData.fxAll("TitanEscape", {})
+			end
+			task.wait(TITAN_INTERVAL)
+		end
+	end)
+end
+CrystalService.debugTitan = spawnTitan
 
 -- Test helpers
 function CrystalService.debugList(): { Crystal }

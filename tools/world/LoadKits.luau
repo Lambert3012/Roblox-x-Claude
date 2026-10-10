@@ -140,6 +140,44 @@ return function(): string
 			table.insert(failed, `{name}: {result}`)
 		end
 	end
+	-- pickaxe models (server builds the tools from them)
+	local PickaxeAssets = require(game:GetService("ReplicatedStorage").Shared.Config.PickaxeAssets) :: any
+	local pk = ServerStorage:FindFirstChild("PickaxeKit") or Instance.new("Folder")
+	pk.Name = "PickaxeKit"
+	pk.Parent = ServerStorage
+	for name, id in PickaxeAssets.Models do
+		local ok, result = pcall(InsertService.LoadAsset, InsertService, id)
+		if ok then
+			local model = (result:FindFirstChildWhichIsA("Model") or result) :: Model
+			local old = pk:FindFirstChild(name)
+			if old then
+				old:Destroy()
+			end
+			model.Name = name
+			for _, d in model:GetDescendants() do
+				if d:IsA("PackageLink") then
+					d:Destroy()
+				elseif d:IsA("MeshPart") then
+					local tagName = string.match(d.Name, "_(%w+)$") or ""
+					d:SetAttribute("Tag", tagName)
+					local paint = PickaxeAssets.Palette[name] and PickaxeAssets.Palette[name][tagName]
+					if paint then
+						d.Color = paint[1]
+						d.Material = paint[2]
+						d.Transparency = paint[3]
+					end
+					d.TextureID = ""
+				end
+			end
+			model.Parent = pk
+			if result ~= model then
+				result:Destroy()
+			end
+			loaded += 1
+		else
+			table.insert(failed, `{name}: {result}`)
+		end
+	end
 	-- creature models go to ReplicatedStorage so clients can render followers
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local CreatureAssets = require(ReplicatedStorage.Shared.Config.CreatureAssets) :: any

@@ -15,6 +15,7 @@ Economy.Crystals = {
 	Cavern = { zone = "Caverns", hp = 22, units = 5, value = 22, respawn = 9, xp = 6 },
 	CavernBig = { zone = "Caverns", hp = 55, units = 12, value = 22, respawn = 14, xp = 12 },
 	Void = { zone = "Void", hp = 90, units = 8, value = 120, respawn = 10, xp = 14 },
+	Titan = { zone = "Meadow", hp = 260, units = 0, value = 0, respawn = 1e9, xp = 80 },
 	VoidBig = { zone = "Void", hp = 220, units = 20, value = 120, respawn = 16, xp = 30 },
 }
 

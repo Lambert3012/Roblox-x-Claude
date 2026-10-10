@@ -4,6 +4,8 @@
 
 local StarterPack = game:GetService("StarterPack")
 
+local PickaxeAssets = require(game:GetService("ReplicatedStorage").Shared.Config.PickaxeAssets)
+
 local ToolService = {}
 
 local function part(props: { [string]: any }, parent: Instance): BasePart
@@ -26,19 +28,30 @@ local function weld(a: BasePart, b: BasePart)
 	w.Parent = a
 end
 
--- Smooth Blender pick (ServerStorage.RiftKit.RiftPick): all MeshParts welded to the wooden handle.
-local function meshPick(): Tool?
-	local kit = game:GetService("ServerStorage"):FindFirstChild("RiftKit")
-	local src = kit and kit:FindFirstChild("RiftPick")
+-- Pickaxe tool from ServerStorage.PickaxeKit[id] (falls back to the Rift kit pick).
+local function meshPick(id: string?): Tool?
+	local kit = game:GetService("ServerStorage"):FindFirstChild("PickaxeKit")
+	local src = kit and kit:FindFirstChild(id or "Rift")
+	local scale = 0.72
+	if not src then
+		local rk = game:GetService("ServerStorage"):FindFirstChild("RiftKit")
+		src = rk and rk:FindFirstChild("RiftPick")
+	end
 	if not src then
 		return nil
 	end
 	local model = src:Clone() :: Model
-	model:ScaleTo(0.72)
+	model:ScaleTo(scale)
 	local handle: MeshPart? = nil
+	local head: MeshPart? = nil
 	for _, p in model:GetDescendants() do
-		if p:IsA("MeshPart") and p:GetAttribute("Tag") == "Wood" then
-			handle = p
+		if p:IsA("MeshPart") then
+			local t = p:GetAttribute("Tag")
+			if t == "Handle" or t == "Wood" then
+				handle = p
+			elseif (t == "Head" or t == "Crystal") and (not head or p.Size.Magnitude > head.Size.Magnitude) then
+				head = p
+			end
 		end
 	end
 	if not handle then
@@ -49,10 +62,12 @@ local function meshPick(): Tool?
 	tool.CanBeDropped = false
 	tool.RequiresHandle = true
 	tool.ToolTip = "Click or tap crystals to mine"
+	tool:SetAttribute("PickId", id or "Rift")
 	for _, p in model:GetDescendants() do
 		if p:IsA("MeshPart") then
 			p.Anchored = false
 			p.CanCollide = false
+			p.CanQuery = false
 			p.Massless = true
 			if p ~= handle then
 				local w = Instance.new("WeldConstraint")
@@ -61,18 +76,64 @@ local function meshPick(): Tool?
 				w.Parent = handle
 			end
 			p.Parent = tool
+			if id == "Rainbow" and (p:GetAttribute("Tag") == "Head" or p:GetAttribute("Tag") == "Gem") then
+				p:AddTag("RainbowPart")
+			end
 		end
 	end
+	-- signature particle on the head
+	local fx = PickaxeAssets.Fx[id or ""]
+	if fx and head then
+		local att = Instance.new("Attachment")
+		att.Parent = head
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = fx[4]
+		pe.Color = ColorSequence.new(fx[1], fx[2])
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, id == "Magma" and 0.7 or 0.35), NumberSequenceKeypoint.new(1, 0) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.4, 0.9)
+		pe.Rate = fx[3]
+		pe.Speed = NumberRange.new(0.5, 2)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Acceleration = id == "Magma" and Vector3.new(0, 4, 0) or Vector3.zero
+		pe.LockedToPart = false
+		pe.Parent = att
+		local l = Instance.new("PointLight")
+		l.Color = fx[1]
+		l.Range = 8
+		l.Brightness = 0.8
+		l.Parent = att
+	end
 	handle.Name = "Handle"
-	-- hold near the bottom of the handle; the head points up
-	tool.Grip = CFrame.new(0, -handle.Size.Y * 0.32, 0)
+	tool.Grip = CFrame.new(0, -handle.Size.Y * 0.32, 0) * CFrame.Angles(0, math.rad(90), 0)
 	model:Destroy()
 	return tool
 end
 
+-- Swaps the player's pick for the given pickaxe (keeps it equipped if it was in hand).
+function ToolService.give(player: Player, id: string)
+	local char = player.Character
+	local bp = player:FindFirstChild("Backpack")
+	local wasEquipped = char ~= nil and char:FindFirstChild("Rift Pick") ~= nil
+	for _, container in { char, bp, player:FindFirstChild("StarterGear") } do
+		local old = container and container:FindFirstChild("Rift Pick")
+		if old then
+			old:Destroy()
+		end
+	end
+	local tool = meshPick(id) or ToolService.makePick()
+	local gear = tool:Clone()
+	gear.Parent = player:FindFirstChild("StarterGear")
+	if wasEquipped and char then
+		tool.Parent = char
+	else
+		tool.Parent = bp
+	end
+end
 
 function ToolService.makePick(): Tool
-	local mesh = meshPick()
+	local mesh = meshPick("Rift")
 	if mesh then
 		return mesh
 	end

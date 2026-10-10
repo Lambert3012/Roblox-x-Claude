@@ -72,16 +72,17 @@ local function findTarget(preferMouse: boolean): Model?
 		local hit = mouse.Target
 		local m = hit and hit.Name == "Hitbox" and hit.Parent
 		if m and m:IsA("Model") and CollectionService:HasTag(m, "Crystal") then
-			if ((m :: Model):GetPivot().Position - r.Position).Magnitude <= RANGE then
+			if ((m :: Model):GetPivot().Position - r.Position).Magnitude <= (m:GetAttribute("Kind") == "Titan" and 26 or RANGE) then
 				return m :: Model
 			end
 		end
 	end
-	local best, bd = nil, RANGE
+	local best, bd = nil, math.huge
 	for _, m in CollectionService:GetTagged("Crystal") do
+		local range = m:GetAttribute("Kind") == "Titan" and 26 or RANGE
 		local d = ((m :: Model):GetPivot().Position - r.Position).Magnitude
-		if d < bd then
-			best, bd = m :: Model, d
+		if d < range and d - range < bd then
+			best, bd = m :: Model, d - range
 		end
 	end
 	return best
@@ -511,6 +512,7 @@ local function onHit(p: any)
 			cameraKick(2.2)
 			shardSpray(pos + Vector3.new(0, 1, 0), Color3.fromRGB(255, 230, 120), 8, 30, 0.8)
 			Hud.floatText("CRIT! x3", Color3.fromRGB(255, 120, 80), UDim2.fromScale(0.5, 0.36))
+			Sound.play("Crit")
 		end
 		if mine then
 			shardSpray(pos + Vector3.new(0, 1, 0), ZONE_COLOR[zone], 3, 22, 0.7)

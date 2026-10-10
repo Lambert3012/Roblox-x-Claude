@@ -191,6 +191,11 @@ return function(DevCommands: any)
 		return HttpService:JSONEncode(HeistService.debugState())
 	end)
 
+	DevCommands.register("titan", function()
+		CrystalService.debugTitan()
+		return "spawned"
+	end)
+
 	DevCommands.register("tp", function(x: number, y: number, z: number, name: string?)
 		tp(who(name), Vector3.new(x, y, z))
 		return "ok"

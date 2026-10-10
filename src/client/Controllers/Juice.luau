@@ -186,6 +186,50 @@ function Juice.start()
 		game:GetService("Debris"):AddItem(a, 0.35)
 		game:GetService("Debris"):AddItem(b, 0.35)
 	end)
+	-- Crystal Titan: boss bar at the top of the screen while it is alive
+	local boss = Theme.glass({ Name = "TitanBar", Size = UDim2.fromOffset(560, 74), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(70, 30, 110), Radius = 22, Parent = Hud.gui })
+	boss.Visible = false
+	Theme.icon("gem", UDim2.fromOffset(64, 64), boss, { Position = UDim2.fromOffset(-14, 4), ZIndex = 3 })
+	local bossTitle = Theme.text({ Size = UDim2.new(1, -150, 0, 28), Position = UDim2.fromOffset(56, 6), Text = "CRYSTAL TITAN", TextColor3 = Color3.fromRGB(255, 190, 250), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.5, MaxSize = 26, Parent = boss })
+	local bossTime = Theme.text({ Size = UDim2.fromOffset(110, 28), Position = UDim2.new(1, -14, 0, 6), AnchorPoint = Vector2.new(1, 0), Text = "", TextXAlignment = Enum.TextXAlignment.Right, Stroke = 2, MaxSize = 22, Parent = boss })
+	local bossFill = Theme.bar(boss, UDim2.new(1, -76, 0, 22), UDim2.new(0, 56, 0, 40), Color3.fromRGB(255, 110, 220), Color3.fromRGB(120, 220, 255))
+	local _ = bossTitle
+	task.spawn(function()
+		while true do
+			local hp = workspace:GetAttribute("TitanHP")
+			local ends = workspace:GetAttribute("TitanEnds")
+			if hp and ends then
+				boss.Visible = true
+				Theme.tween(bossFill, 0.2, { Size = UDim2.fromScale(math.clamp(hp, 0, 1), 1) })
+				bossTime.Text = string.format("%ds", math.max(0, math.ceil(ends - workspace:GetServerTimeNow())))
+			else
+				boss.Visible = false
+			end
+			task.wait(0.15)
+		end
+	end)
+	State.onFx("TitanSpawn", function()
+		Hud.banner("CRYSTAL TITAN!", "A titan rose in the Crystal Mines - mine it together!", Color3.fromRGB(200, 80, 220), "gem")
+		Sound.play("RiftStart")
+	end)
+	State.onFx("TitanReward", function(p)
+		local rankText = p.rank == 1 and "TOP MINER!" or ("#" .. p.rank .. " of " .. p.players)
+		Hud.banner("TITAN SHATTERED!", `{rankText}  +{Theme.fmt(p.coins)} coins` .. (p.egg and "  +1 egg" or ""), Color3.fromRGB(240, 170, 40), p.rank == 1 and "star" or "coin")
+		Hud.flyCoins(12)
+		Sound.play("Deliver")
+	end)
+	State.onFx("TitanDown", function(p)
+		local cam = workspace.CurrentCamera
+		task.spawn(function()
+			for i = 1, 14 do
+				cam.CFrame *= CFrame.Angles(math.rad((math.random() - 0.5) * 2.5), math.rad((math.random() - 0.5) * 2.5), 0)
+				task.wait()
+			end
+		end)
+	end)
+	State.onFx("TitanEscape", function()
+		Hud.toast("The Crystal Titan escaped... be faster next time!", "bad")
+	end)
 	State.onFx("RushStart", function(p)
 		Hud.banner("CRYSTAL RUSH!", `Instant respawns + x2 value for {p.duration}s!`, Color3.fromRGB(60, 200, 255), "gem")
 		Sound.play("RiftStart")

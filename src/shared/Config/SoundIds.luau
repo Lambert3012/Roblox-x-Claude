@@ -1,20 +1,23 @@
 --!strict
--- Sound asset IDs. Only IDs verified to exist in the Roblox Creator Store go here; empty = silent.
+-- Sound asset IDs from the Roblox Creator Store, each verified to load in Studio (2026-10-10).
+-- Empty id = silent; the game is fully playable without audio.
 
 return {
 	sfx = {
-		Hit = { id = "", volume = 0.4 },
-		Break = { id = "", volume = 0.5 },
-		Collect = { id = "", volume = 0.35 },
-		Sell = { id = "", volume = 0.5 },
-		EggOpen = { id = "", volume = 0.6 },
-		Reveal = { id = "", volume = 0.6 },
-		Upgrade = { id = "", volume = 0.5 },
-		Unlock = { id = "", volume = 0.6 },
-		Rebirth = { id = "", volume = 0.6 },
-		RiftStart = { id = "", volume = 0.6 },
-		Deliver = { id = "", volume = 0.6 },
-		Click = { id = "", volume = 0.3 },
+		Hit = { id = "rbxassetid://130679953063646", volume = 0.45 },
+		Break = { id = "rbxassetid://118987440163311", volume = 0.45 },
+		Collect = { id = "rbxassetid://135483737426662", volume = 0.3, pitch = 1.25 },
+		Sell = { id = "rbxassetid://133570405319995", volume = 0.55 },
+		EggOpen = { id = "rbxassetid://119620526223720", volume = 0.5 },
+		Reveal = { id = "rbxassetid://128460880879263", volume = 0.6 },
+		Upgrade = { id = "rbxassetid://134821092416328", volume = 0.5 },
+		LevelUp = { id = "rbxassetid://112485797063762", volume = 0.6 },
+		Unlock = { id = "rbxassetid://134821092416328", volume = 0.55, pitch = 0.85 },
+		Rebirth = { id = "rbxassetid://128460880879263", volume = 0.6, pitch = 0.8 },
+		RiftStart = { id = "rbxassetid://9045751375", volume = 0.5 },
+		Deliver = { id = "rbxassetid://9067124098", volume = 0.55 },
+		Crit = { id = "rbxassetid://130679953063646", volume = 0.6, pitch = 0.7 },
+		Click = { id = "rbxassetid://17779566040", volume = 0.35 },
 	},
-	music = { id = "", volume = 0.2 },
+	music = { id = "rbxassetid://140160840016693", volume = 0.18 },
 } :: { sfx: { [string]: { id: string, volume: number?, pitch: number? } }, music: { id: string, volume: number? } }

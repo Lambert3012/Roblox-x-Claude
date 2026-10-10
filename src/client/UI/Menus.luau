@@ -376,18 +376,18 @@ builders.Upgrades = function(root, data)
 			local owned = data.pickaxes[pk.id]
 			local eq = (data.pickaxe or "Rift") == pk.id
 			local card = Theme.panel({ Size = UDim2.fromOffset(190, 250), Color = eq and Color3.fromRGB(226, 255, 220) or C.panel, Radius = 18, StrokeWidth = 3, LayoutOrder = i, Parent = ps })
-			-- 2D pick: handle + colored head drawn with frames
-			local art = new("Frame", { Size = UDim2.fromOffset(120, 100), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Parent = card })
-			local handle = new("Frame", { Size = UDim2.fromOffset(12, 86), Position = UDim2.fromScale(0.5, 0.55), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 30, BackgroundColor3 = Color3.fromRGB(140, 95, 60), Parent = art })
-			Theme.corner(6).Parent = handle
-			Theme.stroke(2.5).Parent = handle
-			local head = new("Frame", { Size = UDim2.fromOffset(104, 22), Position = UDim2.fromScale(0.62, 0.2), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 30, BackgroundColor3 = pk.head, Parent = art })
-			Theme.corner(11).Parent = head
-			Theme.stroke(3).Parent = head
-			Theme.gradient(Theme.lighter(pk.head, 0.35), pk.head, 90).Parent = head
-			local gem = new("Frame", { Size = UDim2.fromOffset(18, 18), Position = UDim2.fromScale(0.62, 0.2), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 45, BackgroundColor3 = pk.glow, Parent = art })
-			Theme.corner(4).Parent = gem
-			Theme.stroke(2).Parent = gem
+			-- painted pickaxe icon, gently bobbing; locked ones are darkened
+			local PickaxeAssets = require(game:GetService("ReplicatedStorage").Shared.Config.PickaxeAssets) :: any
+			local glowBg = new("Frame", { Size = UDim2.fromOffset(104, 104), Position = UDim2.new(0.5, 0, 0, 62), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = pk.glow, BackgroundTransparency = 0.7, Parent = card })
+			new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = glowBg })
+			local art = new("ImageLabel", { Size = UDim2.fromOffset(118, 118), Position = UDim2.new(0.5, 0, 0, 62), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = PickaxeAssets.Icons[pk.id] or "", ImageColor3 = owned and Color3.new(1, 1, 1) or Color3.fromRGB(150, 150, 170), Parent = card })
+			task.spawn(function()
+				local t0 = os.clock() + i
+				while art.Parent do
+					art.Rotation = math.sin((os.clock() - t0) * 2) * 6
+					task.wait()
+				end
+			end)
 			Theme.text({ Size = UDim2.new(1, -16, 0, 26), Position = UDim2.fromOffset(8, 118), Text = pk.name, TextColor3 = C.ink, MaxSize = 22, Parent = card })
 			Theme.text({ Size = UDim2.new(1, -16, 0, 40), Position = UDim2.fromOffset(8, 146), Text = string.format("x%.1f damage  -  +%d%% crit", pk.dmg, math.floor(pk.crit * 100 + 0.5)), TextColor3 = Color3.fromRGB(70, 120, 200), Font = Theme.FONT_BODY, MaxSize = 16, Parent = card })
 			local label = eq and "EQUIPPED" or (owned and "Equip" or Theme.fmt(pk.cost))

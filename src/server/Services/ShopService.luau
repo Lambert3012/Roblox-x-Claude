@@ -181,32 +181,15 @@ function ShopService.pickaxe(player: Player, action: any, id: any): (boolean, st
 	end)
 end
 
--- Recolors the visible pick to match the equipped pickaxe.
+-- Gives the player the model of their equipped pickaxe whenever it changes.
 local function paintPick(player: Player, data: any)
-	if player:GetAttribute("Pickaxe") == data.pickaxe then
+	local id = data.pickaxe or "Rift"
+	if player:GetAttribute("Pickaxe") == id then
 		return
 	end
-	player:SetAttribute("Pickaxe", data.pickaxe)
-	local def = Economy.PickaxeById[data.pickaxe] or Economy.Pickaxes[1]
-	for _, container in { player.Character, player:FindFirstChild("Backpack") } do
-		local tool = container and container:FindFirstChild("Rift Pick")
-		if tool then
-			for _, p in tool:GetDescendants() do
-				if p:IsA("BasePart") then
-					local tag = p:GetAttribute("Tag")
-					if tag == "Crystal" then
-						p.Color = def.head
-						if def.id == "Rainbow" then
-							p:AddTag("RainbowPart")
-						end
-					elseif tag == "Gem" then
-						p.Color = def.glow
-						p.Material = Enum.Material.Neon
-					end
-				end
-			end
-		end
-	end
+	player:SetAttribute("Pickaxe", id)
+	local ToolService = require(script.Parent.ToolService) :: any
+	ToolService.give(player, id)
 end
 ShopService.paintPick = paintPick
 
