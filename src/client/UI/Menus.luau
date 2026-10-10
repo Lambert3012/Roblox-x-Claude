@@ -585,21 +585,46 @@ function Menus.refresh()
 	builders[current](body, State.data, currentArgs)
 end
 
+local backdrop: Frame
+local blur: BlurEffect
+local ribbon: Frame
+
+local function setRibbonColor(c: Color3)
+	ribbon.BackgroundColor3 = c
+	local g = ribbon:FindFirstChildOfClass("UIGradient") :: UIGradient
+	g.Color = ColorSequence.new(Theme.lighter(c, 0.2), Theme.darker(c, 0.1))
+	for _, tail in ribbon.Parent:GetChildren() do
+		if tail.Name == "Tail" then
+			(tail :: Frame).BackgroundColor3 = Theme.darker(c, 0.35)
+		end
+	end
+end
+
 function Menus.open(name: string, args: any?)
 	if current == name and not args then
 		Menus.close()
 		return
 	end
+	local wasOpen = current ~= nil
 	current = name
 	currentArgs = args
 	rebirthConfirm = false
-	titleLabel.Text = TITLES[name] or name
-	modal.BackgroundColor3 = C.panel
-	;(modal:FindFirstChild("Header") :: Frame).BackgroundColor3 = COLORS[name] or C.purple
+	titleLabel.Text = string.upper(TITLES[name] or name)
+	setRibbonColor(COLORS[name] or C.purple)
 	modal.Visible = true
+	backdrop.Visible = true
+	Theme.tween(backdrop, 0.25, { BackgroundTransparency = 0.45 })
+	Theme.tween(blur, 0.3, { Size = 14 })
 	local scale = modal:FindFirstChildOfClass("UIScale") :: UIScale
-	scale.Scale = 0.7
-	Theme.tween(scale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+	if not wasOpen then
+		scale.Scale = 0.6
+		modal.Position = UDim2.new(0.5, 0, 0.5, 60)
+		modal.Rotation = -3
+	end
+	Theme.tween(scale, 0.38, { Scale = 1 }, Enum.EasingStyle.Back)
+	Theme.tween(modal, 0.38, { Position = UDim2.fromScale(0.5, 0.5), Rotation = 0 }, Enum.EasingStyle.Back)
+	ribbon.Parent.Rotation = -4
+	Theme.tween(ribbon.Parent, 0.6, { Rotation = 0 }, Enum.EasingStyle.Elastic)
 	Sound.play("Click")
 	Menus.refresh()
 end
@@ -611,10 +636,14 @@ function Menus.close()
 	current = nil
 	currentArgs = nil
 	local scale = modal:FindFirstChildOfClass("UIScale") :: UIScale
-	Theme.tween(scale, 0.12, { Scale = 0.8 })
-	task.delay(0.12, function()
+	Theme.tween(scale, 0.18, { Scale = 0.75 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+	Theme.tween(modal, 0.18, { Position = UDim2.new(0.5, 0, 0.5, 40) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Theme.tween(backdrop, 0.2, { BackgroundTransparency = 1 })
+	Theme.tween(blur, 0.25, { Size = 0 })
+	task.delay(0.19, function()
 		if not current then
 			modal.Visible = false
+			backdrop.Visible = false
 			clear(body)
 		end
 	end)
@@ -626,16 +655,46 @@ end
 
 function Menus.build(parentGui: any)
 	gui = parentGui
-	modal = Theme.panel({ Name = "Modal", Size = UDim2.fromOffset(820, 520), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Color = C.panel, Radius = 22, StrokeWidth = 5, Parent = gui })
+	blur = Instance.new("BlurEffect")
+	blur.Name = "MenuBlur"
+	blur.Size = 0
+	blur.Parent = workspace.CurrentCamera
+	backdrop = new("TextButton", { Name = "Backdrop", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(16, 10, 36), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Visible = false, ZIndex = 9, Parent = gui })
+	backdrop.Activated:Connect(Menus.close)
+	-- parchment window
+	modal = Theme.panel({ Name = "Modal", Size = UDim2.fromOffset(840, 540), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Color = Color3.fromRGB(252, 240, 212), Radius = 26, StrokeWidth = 5, Parent = gui })
 	modal.Visible = false
 	modal.ZIndex = 10
 	new("UIScale", { Parent = modal })
-	local header = new("Frame", { Name = "Header", Size = UDim2.new(1, 0, 0, 62), BackgroundColor3 = C.purple, Parent = modal })
-	Theme.corner(20).Parent = header
-	new("Frame", { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, -20), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Parent = header })
-	titleLabel = Theme.text({ Size = UDim2.new(1, -140, 1, -12), Position = UDim2.fromOffset(20, 6), Text = "", TextXAlignment = Enum.TextXAlignment.Left, Stroke = 3, MaxSize = 38, Parent = header })
-	Theme.button({ Name = "Close", Size = UDim2.fromOffset(52, 52), Position = UDim2.new(1, -8, 0, 5), AnchorPoint = Vector2.new(1, 0), Color = C.red, Text = "X", TextSize = 28, Parent = header }, Menus.close)
-	body = new("Frame", { Name = "Body", Size = UDim2.new(1, -28, 1, -84), Position = UDim2.fromOffset(14, 72), BackgroundTransparency = 1, Parent = modal })
+	local rim = new("Frame", { Name = "Rim", Size = UDim2.new(1, -18, 1, -18), Position = UDim2.fromOffset(9, 9), BackgroundTransparency = 1, Parent = modal })
+	Theme.corner(20).Parent = rim
+	Theme.stroke(3, Color3.fromRGB(214, 176, 122), 0).Parent = rim
+	-- ribbon header with folded tails
+	local header = new("Frame", { Name = "Header", Size = UDim2.fromOffset(420, 70), Position = UDim2.new(0.5, 0, 0, -26), AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, ZIndex = 12, Parent = modal })
+	for side = -1, 1, 2 do
+		local tail = new("Frame", { Name = "Tail", Size = UDim2.fromOffset(60, 52), Position = UDim2.new(0.5, side * 214, 0, 22), AnchorPoint = Vector2.new(0.5, 0), Rotation = side * 8, BackgroundColor3 = C.red, ZIndex = 11, Parent = header })
+		Theme.corner(10).Parent = tail
+		Theme.stroke(4).Parent = tail
+	end
+	ribbon = new("Frame", { Name = "Ribbon", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.red, ZIndex = 12, Parent = header })
+	Theme.corner(16).Parent = ribbon
+	Theme.stroke(4).Parent = ribbon
+	Theme.gradient(C.red, C.red, 90).Parent = ribbon
+	Theme.shine(ribbon, 16).ZIndex = 13
+	titleLabel = Theme.text({ Size = UDim2.new(1, -40, 1, -14), Position = UDim2.fromOffset(20, 7), Text = "", Stroke = 3.5, MaxSize = 40, ZIndex = 14, Parent = ribbon })
+	-- round close button (painted art)
+	local close = new("ImageButton", { Name = "Close", Size = UDim2.fromOffset(70, 70), Position = UDim2.new(1, 18, 0, -22), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, Image = Theme.Icons.close, ZIndex = 15, Parent = modal })
+	local cs = new("UIScale", { Parent = close })
+	close.MouseEnter:Connect(function()
+		Theme.tween(cs, 0.2, { Scale = 1.12 }, Enum.EasingStyle.Back)
+		Theme.tween(close, 0.3, { Rotation = 90 }, Enum.EasingStyle.Back)
+	end)
+	close.MouseLeave:Connect(function()
+		Theme.tween(cs, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+		Theme.tween(close, 0.3, { Rotation = 0 }, Enum.EasingStyle.Back)
+	end)
+	close.Activated:Connect(Menus.close)
+	body = new("Frame", { Name = "Body", Size = UDim2.new(1, -40, 1, -86), Position = UDim2.fromOffset(20, 64), BackgroundTransparency = 1, Parent = modal })
 	-- debounced: mining can change data many times per second while a menu is open
 	local pending = false
 	State.onChanged(function()

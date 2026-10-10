@@ -247,16 +247,36 @@ def icon_gem(color="#5ce1ff", name="gem"):
     render(name, elev=22, azim=-20)
 
 
+def spotted_mat(name, base, spot, scale=3.2, size=0.42):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Roughness"].default_value = 0.22
+    for k in ("Coat Weight", "Clearcoat"):
+        if k in b.inputs:
+            b.inputs[k].default_value = 1.0
+            break
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = scale
+    if "Randomness" in vor.inputs:
+        vor.inputs["Randomness"].default_value = 0.85
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = size - 0.02
+    ramp.color_ramp.elements[0].color = srgb(spot)
+    ramp.color_ramp.elements[1].position = size
+    ramp.color_ramp.elements[1].color = srgb(base)
+    nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
+    nt.links.new(vor.outputs["Distance"], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], b.inputs["Base Color"])
+    return m
+
+
 def icon_egg(base="#9be36e", spot="#fff08a", name="egg"):
-    e = sphere(1.0, (0, 0, 0), scale=(0.82, 0.82, 1.05))
-    finish(e, mat("Egg" + name, base, 0.3))
-    for i, (az, el, s) in enumerate([(-15, 30, 0.24), (-50, -8, 0.3), (25, -15, 0.26), (5, -48, 0.2), (40, 40, 0.2), (-30, 60, 0.16)]):
-        a, b = math.radians(az), math.radians(el)
-        p = Vector((math.sin(a) * math.cos(b) * 0.8, -math.cos(a) * math.cos(b) * 0.8, math.sin(b) * 1.03))
-        sp = sphere(s, p, scale=(1, 1, 0.7), seg=24)
-        sp.rotation_euler = p.to_track_quat("Z", "Y").to_euler()
-        finish(sp, mat("Spot" + name, spot, 0.3), outline=0.015)
-    render(name, elev=14, azim=-18)
+    e = sphere(1.0, (0, 0, 0), scale=(0.82, 0.82, 1.05), seg=64)
+    finish(e, spotted_mat("Egg" + name, base, spot))
+    render(name, elev=12, azim=-12)
 
 
 def icon_pet():
@@ -398,6 +418,21 @@ def icon_scroll():
     render("quest", elev=10, azim=-18)
 
 
+EGGS = {
+    "egg_Starter": ("#fff6e4", "#5cc94a"),
+    "egg_Meadow": ("#7fdc4e", "#fff27a"),
+    "egg_Crystal": ("#f2f6ff", "#3f9cff"),
+    "egg_Void": ("#3a1f78", "#ff4fd8"),
+    "egg_Rift": ("#ff6fc6", "#5ff0ff"),
+    "egg_RareRift": ("#ffc42e", "#ff4f9a"),
+}
+
+
+def make_egg_icon(name):
+    base, spot = EGGS[name]
+    return lambda: icon_egg(base, spot, name)
+
+
 ICONS = {
     "coin": icon_coin,
     "gem": icon_gem,
@@ -414,6 +449,8 @@ ICONS = {
     "lock": icon_lock,
     "quest": icon_scroll,
 }
+for _n in EGGS:
+    ICONS[_n] = make_egg_icon(_n)
 
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []

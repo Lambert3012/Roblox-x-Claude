@@ -257,14 +257,6 @@ function Kit.rock(parent: Instance, pos: Vector3, size: number, color: Color3, r
 end
 
 function Kit.flowers(parent: Instance, pos: Vector3, radius: number, colors: { Color3 }, rng: Random, count: number?)
-	if Kit.natureKit() then
-		for i = 1, math.max(1, math.floor((count or 8) / 3)) do
-			local a = rng:NextNumber(0, math.pi * 2)
-			local r = rng:NextNumber(0, radius)
-			Kit.place(rng:NextNumber() < 0.6 and "FlowersWarm" or "FlowersCool", parent, pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r), rng:NextNumber(1.3, 2), rng)
-		end
-		return
-	end
 	for i = 1, count or 8 do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local r = rng:NextNumber(0, radius)

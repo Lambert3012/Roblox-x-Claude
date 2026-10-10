@@ -26,7 +26,55 @@ local function weld(a: BasePart, b: BasePart)
 	w.Parent = a
 end
 
+-- Smooth Blender pick (ServerStorage.RiftKit.RiftPick): all MeshParts welded to the wooden handle.
+local function meshPick(): Tool?
+	local kit = game:GetService("ServerStorage"):FindFirstChild("RiftKit")
+	local src = kit and kit:FindFirstChild("RiftPick")
+	if not src then
+		return nil
+	end
+	local model = src:Clone() :: Model
+	local handle: MeshPart? = nil
+	for _, p in model:GetDescendants() do
+		if p:IsA("MeshPart") and p:GetAttribute("Tag") == "Wood" then
+			handle = p
+		end
+	end
+	if not handle then
+		return nil
+	end
+	local tool = Instance.new("Tool")
+	tool.Name = "Rift Pick"
+	tool.CanBeDropped = false
+	tool.RequiresHandle = true
+	tool.ToolTip = "Click or tap crystals to mine"
+	for _, p in model:GetDescendants() do
+		if p:IsA("MeshPart") then
+			p.Anchored = false
+			p.CanCollide = false
+			p.Massless = true
+			if p ~= handle then
+				local w = Instance.new("WeldConstraint")
+				w.Part0 = handle
+				w.Part1 = p
+				w.Parent = handle
+			end
+			p.Parent = tool
+		end
+	end
+	handle.Name = "Handle"
+	-- hold near the bottom of the handle; the head points up
+	tool.Grip = CFrame.new(0, -handle.Size.Y * 0.32, 0)
+	model:Destroy()
+	return tool
+end
+
+
 function ToolService.makePick(): Tool
+	local mesh = meshPick()
+	if mesh then
+		return mesh
+	end
 	local tool = Instance.new("Tool")
 	tool.Name = "Rift Pick"
 	tool.CanBeDropped = false

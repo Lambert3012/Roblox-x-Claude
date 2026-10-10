@@ -1,23 +1,63 @@
 {
   "name": "RiftRush",
-  "globIgnorePaths": ["**/.gitkeep"],
+  "globIgnorePaths": [
+    "**/.gitkeep"
+  ],
   "servePort": 34900,
   "tree": {
     "$className": "DataModel",
-    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
-    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
     "ServerStorage": {
-      "Tests": { "$path": "tests" },
-      "WorldBuilders": { "$path": "tools/world" },
-      "DevTools": { "$path": "tools/dev" }
+      "Tests": {
+        "$path": "tests"
+      },
+      "WorldBuilders": {
+        "$path": "tools/world"
+      },
+      "DevTools": {
+        "$path": "tools/dev"
+      }
     },
     "StarterPlayer": {
-      "$properties": { "CharacterWalkSpeed": 16 },
-      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+      "$properties": {
+        "CharacterWalkSpeed": 16
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      }
     },
-    "Workspace": { "$properties": { "StreamingEnabled": false, "Gravity": 196.2 } },
-    "Players": { "$properties": { "CharacterAutoLoads": true } },
-    "HttpService": { "$properties": { "HttpEnabled": true } },
+    "Workspace": {
+      "$properties": {
+        "StreamingEnabled": false,
+        "Gravity": 196.2
+      },
+      "Terrain": {
+        "$properties": {
+          "Decoration": true
+        }
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": true
+      }
+    },
+    "HttpService": {
+      "$properties": {
+        "HttpEnabled": true
+      }
+    },
     "Lighting": {
       "$properties": {
         "Technology": "Future",

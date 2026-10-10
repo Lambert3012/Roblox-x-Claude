@@ -9,6 +9,14 @@ local Icons = require(game:GetService("ReplicatedStorage").Shared.Config.Icons)
 
 local Decor = {}
 
+-- Smooth Blender hero props (ServerStorage.RiftKit, loaded by LoadKits). nil when not loaded.
+local function riftModel(name: string): Model?
+	local kit = game:GetService("ServerStorage"):FindFirstChild("RiftKit")
+	local src = kit and kit:FindFirstChild(name)
+	return src and (src:Clone() :: Model) or nil
+end
+Decor.riftModel = riftModel
+
 local terrain = workspace.Terrain
 local part = Kit.part
 
@@ -39,6 +47,20 @@ function Decor.paintPath(from: Vector3, to: Vector3, width: number, mat: Enum.Ma
 		local r = Region3.new(p - Vector3.new(w / 2, 8, w / 2), p + Vector3.new(w / 2, 3, w / 2)):ExpandToGrid(4)
 		for _, src in replace or { Enum.Material.Grass, Enum.Material.LeafyGrass } do
 			terrain:ReplaceMaterial(r, 4, src, mat)
+		end
+	end
+end
+
+-- Removes terrain grass (3D blades) under a structure by swapping the surface material.
+function Decor.clearGrass(center: Vector3, radius: number, mat: Enum.Material?)
+	local step = 8
+	for x = -radius, radius, step do
+		for z = -radius, radius, step do
+			if Vector2.new(x, z).Magnitude <= radius + step * 0.5 then
+				local p = center + Vector3.new(x, 0, z)
+				local r = Region3.new(p - Vector3.new(step / 2, 8, step / 2), p + Vector3.new(step / 2, 4, step / 2)):ExpandToGrid(4)
+				terrain:ReplaceMaterial(r, 4, Enum.Material.Grass, mat or Enum.Material.LeafyGrass)
+			end
 		end
 	end
 end
@@ -327,6 +349,7 @@ end
 
 -- Striped-awning market stall around an egg pedestal.
 function Decor.stall(parent: Instance, cf: CFrame, stripeA: Color3, stripeB: Color3)
+	Decor.clearGrass(cf.Position, 8)
 	local m = Kit.model("Stall", parent)
 	local w, d = 16, 12
 	for i = -1, 1, 2 do
@@ -399,6 +422,11 @@ end
 
 -- Coin fountain sell portal: gold ring, two counter-rotating outer rings, layered swirl, coin sparkles.
 function Decor.sellPortal(parent: Instance, cf: CFrame, radius: number): (Model, BasePart)
+	Decor.clearGrass(cf.Position, radius * 1.6)
+	local mesh = riftModel("SellPortal")
+	if mesh then
+		return Decor.sellPortalMesh(parent, cf, mesh)
+	end
 	local m = Kit.model("SellPortal", parent)
 	-- octagonal stone base with gold trim
 	part({ Name = "Base", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, radius * 3.2, radius * 3.2), CFrame = cf * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(235, 225, 205), Material = Enum.Material.Limestone, Parent = m })
@@ -468,7 +496,7 @@ function Decor.sellPortal(parent: Instance, cf: CFrame, radius: number): (Model,
 			Size = Vector3.new(0.3 + k * 0.05, radius * d[1], radius * d[1]),
 			CFrame = center * CFrame.Angles(0, math.pi / 2, 0),
 			Color = d[2],
-			Material = k == 3 and Enum.Material.Neon or Enum.Material.Glass,
+			Material = Enum.Material.Glass,
 			Transparency = d[3],
 			CanCollide = false,
 			Parent = m,
@@ -527,12 +555,82 @@ function Decor.sellPortal(parent: Instance, cf: CFrame, radius: number): (Model,
 	return m, disk :: BasePart
 end
 
--- Painted grass clumps (and a few flower clumps) scattered over a ring.
-function Decor.grassField(parent: Instance, center: Vector3, rMin: number, rMax: number, count: number, rng: Random, reject: (Vector3) -> boolean, ground: (Vector3) -> Vector3)
-	if not Kit.natureKit() then
-		return
+-- Mesh coin-fountain: Blender ring + Studio glass vortex disks, orbiting coins, coin particles.
+function Decor.sellPortalMesh(parent: Instance, cf: CFrame, mesh: Model): (Model, BasePart)
+	local m = Kit.model("SellPortal", parent)
+	mesh:PivotTo(cf)
+	mesh.Parent = m
+	local center = cf * CFrame.new(0, 8.3, 0)
+	local disk: BasePart? = nil
+	for k, d in { { 8.6, Color3.fromRGB(255, 205, 80), 0.35, 0.7 }, { 6, Color3.fromRGB(255, 232, 150), 0.5, -1.1 }, { 2.6, Color3.fromRGB(255, 250, 220), 0.4, 1.6 } } do
+		local p = part({
+			Name = k == 1 and "Disk" or "Swirl",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.12 + k * 0.04, d[1], d[1]),
+			CFrame = center * CFrame.new(0, 0, -0.05 * k) * CFrame.Angles(0, math.pi / 2, 0),
+			Color = d[2],
+			Material = Enum.Material.Glass,
+			Transparency = d[3],
+			CanCollide = false,
+			Parent = m,
+		})
+		CollectionService:AddTag(p, "Spin")
+		p:SetAttribute("SpinAxis", "X")
+		p:SetAttribute("SpinSpeed", d[4])
+		if k == 1 then
+			disk = p
+		end
 	end
-	local f = Kit.folder("Grass", parent)
+	for k = 1, 2 do
+		local orbit = riftModel("CoinOrbit")
+		if orbit then
+			local ocf = orbit:GetBoundingBox()
+			orbit.WorldPivot = ocf
+			orbit:PivotTo(center * CFrame.Angles(k == 1 and 0.3 or -0.3, 0, 0))
+			orbit.Name = "Orbit" .. k
+			CollectionService:AddTag(orbit, "SpinModel")
+			orbit:SetAttribute("SpinSpeed", k == 1 and 0.5 or -0.4)
+			orbit.Parent = m
+		end
+	end
+	local att = Instance.new("Attachment")
+	att.Parent = disk
+	emitter(att, {
+		Texture = Icons.coin,
+		LightEmission = 0,
+		Color = ColorSequence.new(Color3.new(1, 1, 1)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0.4) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.8, 0), NumberSequenceKeypoint.new(1, 1) }),
+		Rotation = NumberRange.new(-30, 30),
+		RotSpeed = NumberRange.new(-120, 120),
+		Lifetime = NumberRange.new(1.2, 2),
+		Rate = 8,
+		Speed = NumberRange.new(4, 8),
+		SpreadAngle = Vector2.new(30, 30),
+		Acceleration = Vector3.new(0, 6, 0),
+		EmissionDirection = Enum.NormalId.Top,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = GOLD
+	light.Range = 18
+	light.Brightness = 1
+	light.Parent = disk
+	local anchor = part({ Name = "LabelAnchor", Size = Vector3.one, CFrame = center * CFrame.new(0, 9.5, 0), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
+	Kit.label(anchor, "SELL", Vector2.new(8, 2.6), Vector3.zero, Color3.fromRGB(255, 222, 90))
+	return m, disk :: BasePart
+end
+
+-- Painted grass clumps (and a few flower clumps) scattered over a ring.
+local FLOWER_COLORS = {
+	Color3.fromRGB(255, 240, 120),
+	Color3.fromRGB(255, 160, 200),
+	Color3.fromRGB(255, 255, 255),
+	Color3.fromRGB(180, 150, 255),
+	Color3.fromRGB(255, 180, 100),
+}
+
+function Decor.grassField(parent: Instance, center: Vector3, rMin: number, rMax: number, count: number, rng: Random, reject: (Vector3) -> boolean, ground: (Vector3) -> Vector3)
+	local f = Kit.folder("Flowers", parent)
 	local placed = 0
 	local tries = 0
 	while placed < count and tries < count * 4 do
@@ -542,9 +640,9 @@ function Decor.grassField(parent: Instance, center: Vector3, rMin: number, rMax:
 		local p = center + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 		if not reject(p) then
 			placed += 1
-			local roll = rng:NextNumber()
-			local name = roll < 0.12 and "FlowersWarm" or (roll < 0.2 and "FlowersCool" or "Grass")
-			Kit.place(name, f, ground(p), rng:NextNumber(1.5, 2.6), rng)
+			-- the grass itself is the terrain's native 3D grass (Terrain.Decoration); here we only
+			-- sprinkle tiny single flowers between the blades
+			Kit.flowers(f, ground(p), 0.6, FLOWER_COLORS, rng, 1)
 			if placed % 60 == 0 then
 				task.wait()
 			end
@@ -556,6 +654,11 @@ end
 -- Rift gate: stone dais, two curved horns meeting under a floating crystal keystone, a layered
 -- glassy surface with a spinning beam vortex, orbiting rock chunks and an optional lock barrier.
 function Decor.riftGate(parent: Instance, cf: CFrame, radius: number, main: Color3, accent: Color3, stone: Color3, title: string, subtitle: string?, target: string?): Model
+	Decor.clearGrass(cf.Position, radius * 1.5)
+	local mesh = riftModel("RiftGate")
+	if mesh then
+		return Decor.riftGateMesh(parent, cf, radius, main, accent, stone, title, subtitle, target, mesh)
+	end
 	local m = Kit.model("RiftGate", parent)
 	local R = radius
 	-- dais with rune ring
@@ -718,8 +821,143 @@ function Decor.riftGate(parent: Instance, cf: CFrame, radius: number, main: Colo
 	return m
 end
 
+-- Mesh rift gate: smooth Blender dais/horns/tunnel recolored per zone + Studio vortex, flames, keystone.
+function Decor.riftGateMesh(parent: Instance, cf: CFrame, R: number, main: Color3, accent: Color3, stone: Color3, title: string, subtitle: string?, target: string?, mesh: Model): Model
+	local m = Kit.model("RiftGate", parent)
+	mesh:PivotTo(cf)
+	mesh.Parent = m
+	for _, p in mesh:GetDescendants() do
+		if p:IsA("MeshPart") then
+			local tagName = p:GetAttribute("Tag") or ""
+			local n = tonumber(string.match(tagName, "^Tunnel(%d+)$"))
+			if n then
+				p.Color = main:Lerp(Color3.fromRGB(20, 14, 40), 0.25 + (n % 2) * 0.2):Lerp(main:Lerp(Color3.new(1, 1, 1), 0.55), n / 8)
+				if n >= 6 then
+					p.Material = Enum.Material.Neon
+					p.Transparency = 0.25
+				end
+			elseif tagName == "Glow" then
+				p.Color = main
+			elseif tagName == "Crystal" then
+				p.Color = main:Lerp(Color3.new(1, 1, 1), 0.25)
+			elseif tagName == "Horn" then
+				p.Color = stone
+			elseif tagName == "Stone2" then
+				p.Color = stone:Lerp(Color3.new(1, 1, 1), 0.45)
+			elseif tagName == "Stone" then
+				p.Color = stone:Lerp(Color3.new(1, 1, 1), 0.6)
+			end
+		end
+	end
+	local center = cf * CFrame.new(0, R + 2.6, 0)
+	part({ Name = "Back", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, R * 1.0, R * 1.0), CFrame = center * CFrame.new(0, 0, 6) * CFrame.Angles(0, math.pi / 2, 0), Color = main:Lerp(Color3.new(1, 1, 1), 0.6), Material = Enum.Material.Neon, Transparency = 0.2, CanCollide = false, Parent = m })
+	for k, d in { { 2.05, main, 0.62, 0.5 }, { 1.4, main:Lerp(Color3.new(1, 1, 1), 0.35), 0.7, -0.9 } } do
+		local disk = part({ Name = "Swirl", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12 + k * 0.04, R * d[1], R * d[1]), CFrame = center * CFrame.new(0, 0, -0.1 * k) * CFrame.Angles(0, math.pi / 2, 0), Color = d[2], Material = Enum.Material.Glass, Transparency = d[3], CanCollide = false, Parent = m })
+		CollectionService:AddTag(disk, "Spin")
+		disk:SetAttribute("SpinAxis", "X")
+		disk:SetAttribute("SpinSpeed", d[4])
+	end
+	local pivot = part({ Name = "Vortex", Size = Vector3.new(0.2, 0.2, 0.2), CFrame = center * CFrame.new(0, 0, -0.3), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
+	CollectionService:AddTag(pivot, "Spin")
+	pivot:SetAttribute("SpinAxis", "Z")
+	pivot:SetAttribute("SpinSpeed", -1.1)
+	local core = Instance.new("Attachment")
+	core.Parent = pivot
+	for i = 0, 5 do
+		local a = i / 6 * math.pi * 2
+		local rim = Instance.new("Attachment")
+		rim.Position = Vector3.new(math.cos(a) * R * 0.95, math.sin(a) * R * 0.95, 0)
+		rim.Parent = pivot
+		local b = Instance.new("Beam")
+		b.Attachment0 = rim
+		b.Attachment1 = core
+		b.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		b.TextureMode = Enum.TextureMode.Wrap
+		b.TextureLength = 3
+		b.TextureSpeed = 1.4
+		b.Width0 = R * 0.35
+		b.Width1 = 0.2
+		b.CurveSize0 = R * 0.6
+		b.CurveSize1 = -R * 0.2
+		b.Segments = 16
+		b.Color = ColorSequence.new(main:Lerp(Color3.new(1, 1, 1), 0.2), Color3.new(1, 1, 1))
+		b.LightEmission = 0.5
+		b.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(0.5, 0.4), NumberSequenceKeypoint.new(1, 0.15) })
+		b.FaceCamera = false
+		b.Parent = pivot
+	end
+	local att = Instance.new("Attachment")
+	att.Parent = pivot
+	emitter(att, {
+		Color = ColorSequence.new(main, accent),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) }),
+		Lifetime = NumberRange.new(1.5, 2.5),
+		Rate = 10,
+		Speed = NumberRange.new(3, 6),
+		SpreadAngle = Vector2.new(70, 70),
+		EmissionDirection = Enum.NormalId.Front,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = main
+	light.Range = R * 3
+	light.Brightness = 1
+	light.Parent = pivot
+	for side = -1, 1, 2 do
+		local bowl = part({ Name = "Flame", Size = Vector3.one, CFrame = cf * CFrame.new(side * (R + 6.6), 4.9, -R * 0.6), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
+		emitter(bowl, {
+			Texture = "rbxasset://textures/particles/fire_main.dds",
+			Color = ColorSequence.new(main:Lerp(Color3.new(1, 1, 1), 0.5), main),
+			LightEmission = 0.8,
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.4), NumberSequenceKeypoint.new(1, 0.4) }),
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) }),
+			Lifetime = NumberRange.new(0.7, 1.1),
+			Rate = 26,
+			Speed = NumberRange.new(3, 5),
+			SpreadAngle = Vector2.new(12, 12),
+			EmissionDirection = Enum.NormalId.Top,
+			RotSpeed = NumberRange.new(-60, 60),
+		})
+		local fl = Instance.new("PointLight")
+		fl.Color = main
+		fl.Range = 14
+		fl.Brightness = 1
+		fl.Parent = bowl
+	end
+	local gemModel = riftModel("Gem")
+	if gemModel then
+		local g = gemModel:FindFirstChildWhichIsA("MeshPart", true) :: MeshPart
+		g.Parent = m
+		gemModel:Destroy()
+		g.Size *= 2.2
+		g.CFrame = center * CFrame.new(0, R + 1.8, 0)
+		g.Color = accent
+		g.Material = Enum.Material.Glass
+		g.Transparency = 0.05
+		g.CanCollide = false
+		g:SetAttribute("Bob", true)
+		local kl = Instance.new("PointLight")
+		kl.Color = accent
+		kl.Range = 16
+		kl.Brightness = 0.9
+		kl.Parent = g
+	end
+	if target then
+		local barrier = part({ Name = "Barrier", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, R * 2.2, R * 2.2), CFrame = center * CFrame.new(0, 0, -0.8) * CFrame.Angles(0, math.pi / 2, 0), Color = accent, Material = Enum.Material.ForceField, Transparency = 0.7, CanCollide = false, CanQuery = false, Parent = m })
+		barrier:SetAttribute("Target", target)
+		CollectionService:AddTag(barrier, "ZoneBarrier")
+	end
+	local labelPart = part({ Name = "LabelAnchor", Size = Vector3.one, CFrame = center * CFrame.new(0, R + 11, 0), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
+	Kit.label(labelPart, title, Vector2.new(R * 2.6, R * 0.55), Vector3.zero, Color3.new(1, 1, 1))
+	if subtitle then
+		local sub = Kit.label(labelPart, subtitle, Vector2.new(R * 2.2, R * 0.32), Vector3.new(0, -R * 0.5, 0), Color3.fromRGB(255, 225, 120))
+		sub.Name = "Subtitle"
+	end
+	return m
+end
+
 -- Circular spawn plaza with a rift emblem (returns the SpawnLocation).
 function Decor.spawnPlaza(parent: Instance, cf: CFrame, plot: number): SpawnLocation
+	Decor.clearGrass(cf.Position, 8)
 	local m = Kit.model("SpawnPlaza", parent)
 	part({ Name = "Outer", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 18, 18), CFrame = cf * CFrame.new(0, 0.15, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(205, 192, 170), Material = Enum.Material.Cobblestone, Parent = m })
 	part({ Name = "Ring", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 14, 14), CFrame = cf * CFrame.new(0, 0.2, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(110, 80, 170), Material = Enum.Material.Slate, Parent = m })
@@ -742,19 +980,19 @@ function Decor.spawnPlaza(parent: Instance, cf: CFrame, plot: number): SpawnLoca
 	spawn.Parent = parent
 	-- emblem: four-point rift star in neon
 	for k = 0, 3 do
-		part({ Name = "StarArm", Size = Vector3.new(1.1, 0.12, 7), CFrame = cf * CFrame.new(0, 0.62, 0) * CFrame.Angles(0, k * math.pi / 4, 0), Color = (k % 2 == 0) and Color3.fromRGB(255, 120, 210) or Color3.fromRGB(120, 230, 255), Material = Enum.Material.Neon, CanCollide = false, Parent = m })
+		part({ Name = "StarArm", Size = Vector3.new(1.1, 0.12, 7), CFrame = cf * CFrame.new(0, 0.62, 0) * CFrame.Angles(0, k * math.pi / 4, 0), Color = (k % 2 == 0) and Color3.fromRGB(255, 130, 200) or Color3.fromRGB(110, 200, 255), Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
 	end
-	part({ Name = "Core", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 2.2, 2.2), CFrame = cf * CFrame.new(0, 0.64, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, CanCollide = false, Parent = m })
+	part({ Name = "Core", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 2.2, 2.2), CFrame = cf * CFrame.new(0, 0.64, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(255, 230, 140), Material = Enum.Material.SmoothPlastic, CanCollide = false, Parent = m })
 	-- four short lantern posts on the rim
 	for k = 0, 3 do
 		local a = math.pi / 4 + k * math.pi / 2
 		local p = (cf * CFrame.new(math.cos(a) * 8, 0, math.sin(a) * 8)).Position
 		part({ Size = Vector3.new(0.8, 2.6, 0.8), CFrame = CFrame.new(p + Vector3.new(0, 1.3, 0)), Color = Color3.fromRGB(205, 192, 170), Material = Enum.Material.Limestone, Parent = m })
-		local orb = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 1.1, 1.1), CFrame = CFrame.new(p + Vector3.new(0, 3, 0)), Color = Color3.fromRGB(255, 200, 240), Material = Enum.Material.Neon, CanCollide = false, Parent = m })
+		local orb = part({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 1.1, 1.1), CFrame = CFrame.new(p + Vector3.new(0, 3, 0)), Color = Color3.fromRGB(255, 210, 240), Material = Enum.Material.Glass, Transparency = 0.2, CanCollide = false, Parent = m })
 		local l = Instance.new("PointLight")
 		l.Color = Color3.fromRGB(255, 170, 230)
 		l.Range = 10
-		l.Brightness = 0.9
+		l.Brightness = 0.6
 		l.Parent = orb
 	end
 	return spawn

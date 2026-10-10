@@ -384,9 +384,14 @@ function Mining.start()
 			hookTool(c)
 		end
 	end
-	player.CharacterAdded:Connect(hookChar)
+	-- the default hotbar is hidden, so the pick is always in hand
+	local function autoEquip(char: Model)
+		hookChar(char)
+		task.delay(1, ensureTool)
+	end
+	player.CharacterAdded:Connect(autoEquip)
 	if player.Character then
-		hookChar(player.Character)
+		autoEquip(player.Character)
 	end
 	local bp = player:WaitForChild("Backpack")
 	bp.ChildAdded:Connect(function() end)

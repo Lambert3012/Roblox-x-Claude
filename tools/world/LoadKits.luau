@@ -7,6 +7,45 @@ local InsertService = game:GetService("InsertService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local NatureAssets = require(script.Parent.NatureAssets)
+local RiftAssets = require(script.Parent.RiftAssets)
+
+-- Rift kit: MeshParts are named "<Asset>_<Tag>"; the tag decides color and material.
+local RIFT_TAGS: { [string]: { Color3 | Enum.Material | number } } = {
+	Gold = { Color3.fromRGB(255, 196, 64), Enum.Material.SmoothPlastic, 0 },
+	Gold2 = { Color3.fromRGB(236, 150, 42), Enum.Material.SmoothPlastic, 0 },
+	Stone = { Color3.fromRGB(240, 230, 214), Enum.Material.SmoothPlastic, 0 },
+	Stone2 = { Color3.fromRGB(212, 200, 184), Enum.Material.SmoothPlastic, 0 },
+	Horn = { Color3.fromRGB(86, 74, 118), Enum.Material.SmoothPlastic, 0 },
+	Gem = { Color3.fromRGB(110, 235, 255), Enum.Material.Glass, 0.05 },
+	Crystal = { Color3.fromRGB(140, 230, 255), Enum.Material.Glass, 0.12 },
+	Glow = { Color3.fromRGB(255, 140, 220), Enum.Material.Neon, 0.2 },
+	Wood = { Color3.fromRGB(150, 100, 64), Enum.Material.SmoothPlastic, 0 },
+	Grip = { Color3.fromRGB(96, 64, 140), Enum.Material.SmoothPlastic, 0 },
+	Dark = { Color3.fromRGB(40, 34, 60), Enum.Material.SmoothPlastic, 0 },
+}
+
+local function finishRift(model: Model)
+	for _, d in model:GetDescendants() do
+		if d:IsA("PackageLink") then
+			d:Destroy()
+		elseif d:IsA("MeshPart") then
+			d.Anchored = true
+			local tagName = string.match(d.Name, "_(%w+)$") or ""
+			local def = RIFT_TAGS[tagName] or RIFT_TAGS[string.gsub(tagName, "%d+$", "")]
+			if def then
+				d.Color = def[1] :: Color3
+				d.Material = def[2] :: Enum.Material
+				d.Transparency = def[3] :: number
+			end
+			if string.find(tagName, "^Tunnel") then
+				d.Material = Enum.Material.SmoothPlastic
+				d.CastShadow = false
+			end
+			d:SetAttribute("Tag", tagName)
+			d.TextureID = ""
+		end
+	end
+end
 
 local TRUNK = Color3.fromRGB(104, 70, 48)
 
@@ -61,6 +100,30 @@ return function(): string
 			local cf, size = (model :: Model):GetBoundingBox();
 			(model :: Model).WorldPivot = CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0))
 			model.Parent = kit
+			if result ~= model then
+				result:Destroy()
+			end
+			loaded += 1
+		else
+			table.insert(failed, `{name}: {result}`)
+		end
+	end
+	local rift = ServerStorage:FindFirstChild("RiftKit") or Instance.new("Folder")
+	rift.Name = "RiftKit"
+	rift.Parent = ServerStorage
+	for name, id in RiftAssets do
+		local ok, result = pcall(InsertService.LoadAsset, InsertService, id)
+		if ok then
+			local model = (result:FindFirstChildWhichIsA("Model") or result) :: Model
+			local old = rift:FindFirstChild(name)
+			if old then
+				old:Destroy()
+			end
+			model.Name = name
+			finishRift(model)
+			local cf, size = model:GetBoundingBox()
+			model.WorldPivot = CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0))
+			model.Parent = rift
 			if result ~= model then
 				result:Destroy()
 			end

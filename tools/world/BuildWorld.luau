@@ -39,7 +39,7 @@ local FLOWERS = {
 
 local function setupLighting()
 	terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(102, 196, 76))
-	terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(116, 204, 84))
+	terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(98, 186, 72))
 	terrain:SetMaterialColor(Enum.Material.Rock, Color3.fromRGB(150, 126, 112))
 	terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(176, 128, 86))
 	terrain:SetMaterialColor(Enum.Material.Sandstone, Color3.fromRGB(214, 150, 98))
@@ -212,6 +212,7 @@ local function ringPositions(center: Vector3, rMin: number, rMax: number, count:
 end
 
 local function crystalSpot(parent: Instance, pos: Vector3, kind: string)
+	Decor.clearGrass(G(pos), 3)
 	Kit.marker("CrystalSpot", CFrame.new(G(pos)), parent, { "CrystalSpot" }, { Kind = kind })
 end
 
@@ -227,7 +228,9 @@ local function buildHub(world: Instance)
 	task.wait()
 	top = G(top)
 
-	-- central rift plaza
+	-- central rift plaza (paved terrain so no grass grows through the track)
+	terrain:SetMaterialColor(Enum.Material.Cobblestone, Color3.fromRGB(200, 186, 168))
+	Decor.clearGrass(top, Layout.ROUTE_R + 7, Enum.Material.Cobblestone)
 	local plaza = Kit.model("RiftPlaza", hub)
 	tile(plaza, CFrame.new(top + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0, math.pi / 2), Vector3.new(0.4, 30, 30), Color3.fromRGB(200, 190, 175)).Shape =
 		Enum.PartType.Cylinder
@@ -386,6 +389,7 @@ local function buildHub(world: Instance)
 	zonePortal(f, faceCenter(Layout.hubFeature("VoidPortal")), "Void", Color3.fromRGB(220, 140, 255), Color3.fromRGB(170, 80, 255), "VOID SUMMIT")
 	-- title board
 	local boardPos = G(Layout.hubFeature("Board"))
+	Decor.clearGrass(boardPos, 6)
 	local board = Kit.model("TitleBoard", f)
 	local bcf = faceCenter(boardPos)
 	for side = -1, 1, 2 do
@@ -512,7 +516,7 @@ local function buildHub(world: Instance)
 	end
 	Decor.underside(deco, c, Layout.HUB_R, rng, Color3.fromRGB(120, 240, 255))
 	-- dense painted grass everywhere that is not a path, feature or plaza
-	Decor.grassField(deco, top, Layout.ROUTE_R + 8, Layout.HUB_R - 5, 520, rng, function(q)
+	Decor.grassField(deco, top, Layout.ROUTE_R + 8, Layout.HUB_R - 5, 260, rng, function(q)
 		return blocked(q, -6)
 	end, G)
 	Decor.motes(deco, top + Vector3.new(0, 10, 0), Vector3.new(180, 14, 180), Color3.fromRGB(255, 240, 150), 18)
@@ -526,7 +530,7 @@ local function buildPlot(world: Instance, i: number)
 	local plot = Kit.folder("Plot" .. i, plots)
 	local rng = Random.new(100 + i)
 	local center = Layout.plotCenter(i)
-	Kit.island(center, Layout.PLOT_R, { top = Enum.Material.LeafyGrass, under = Enum.Material.Rock, under2 = Enum.Material.Sandstone, seed = 20 + i, depth = 70, hills = 5 })
+	Kit.island(center, Layout.PLOT_R, { top = Enum.Material.Grass, under = Enum.Material.Rock, under2 = Enum.Material.Sandstone, seed = 20 + i, depth = 70, hills = 5 })
 	Kit.floaters(center, Layout.PLOT_R, 6, Enum.Material.Rock, 40 + i)
 	task.wait()
 	local frame = GF(Layout.plotFrame(i))
@@ -535,7 +539,13 @@ local function buildPlot(world: Instance, i: number)
 	local from = G(Layout.HUB + UP + Layout.dir(a) * (Layout.HUB_R - 9))
 	local to = G(center + UP - Layout.dir(a) * (Layout.PLOT_R - 5))
 	Kit.bridge(plot, from, to, 10, rng)
-	-- markers for every functional spot
+	-- markers for every functional spot (no grass under stations and display stands)
+	for _, off in Layout.PLOT_SPOTS do
+		Decor.clearGrass(G((frame * CFrame.new(off)).Position), 5)
+	end
+	for d = 1, 6 do
+		Decor.clearGrass(G((frame * CFrame.new(Layout.displaySpot(d))).Position), 2)
+	end
 	for spot, off in Layout.PLOT_SPOTS do
 		Kit.marker("Spot_" .. spot, GF(frame * CFrame.new(off)), plot, { "PlotSpot" }, { Plot = i, Spot = spot })
 	end
@@ -604,7 +614,7 @@ local function buildPlot(world: Instance, i: number)
 	local side = frame.RightVector
 	Decor.waterfall(deco, G(plotTop + back * (Layout.PLOT_R - 7) + side * 14), (back + side * 0.3).Unit, 90, 5)
 	Decor.underside(deco, center, Layout.PLOT_R, rng, Color3.fromRGB(255, 140, 220))
-	Decor.grassField(deco, plotTop, 6, Layout.PLOT_R - 4, 110, rng, function(q)
+	Decor.grassField(deco, plotTop, 6, Layout.PLOT_R - 4, 60, rng, function(q)
 		local loc = frame:PointToObjectSpace(q)
 		if math.abs(loc.X) < 5 then
 			return true -- main path

@@ -1,30 +1,33 @@
 --!strict
--- Visual language of the UI plus tiny element factories. Every screen is built from these so spacing,
--- colors, corner radii and button feel are consistent everywhere.
+-- Rift Rush UI design system. Glossy "candy" buttons with a 3D lip, glass panels with an inner
+-- highlight, rendered 3D icons, and smooth tweened values. Every screen is built from these.
 
 local TweenService = game:GetService("TweenService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CreatureVisual = require(ReplicatedStorage.Shared.CreatureVisual)
+local Icons = require(ReplicatedStorage.Shared.Config.Icons)
 
 local Theme = {}
 
+Theme.Icons = Icons
 Theme.FONT = Enum.Font.FredokaOne
 Theme.FONT_BODY = Enum.Font.GothamBold
 Theme.C = {
-	ink = Color3.fromRGB(34, 26, 58),
-	panel = Color3.fromRGB(255, 250, 240),
-	panel2 = Color3.fromRGB(240, 232, 255),
-	stroke = Color3.fromRGB(46, 34, 82),
-	coin = Color3.fromRGB(255, 205, 60),
+	ink = Color3.fromRGB(38, 28, 66),
+	panel = Color3.fromRGB(255, 250, 242),
+	panel2 = Color3.fromRGB(242, 236, 255),
+	glass = Color3.fromRGB(30, 36, 92),
+	stroke = Color3.fromRGB(14, 16, 44),
+	coin = Color3.fromRGB(255, 208, 70),
 	crystal = Color3.fromRGB(110, 230, 255),
-	green = Color3.fromRGB(90, 210, 110),
-	red = Color3.fromRGB(240, 90, 100),
+	green = Color3.fromRGB(86, 214, 110),
+	red = Color3.fromRGB(242, 88, 104),
 	pink = Color3.fromRGB(255, 110, 200),
-	purple = Color3.fromRGB(140, 90, 240),
-	blue = Color3.fromRGB(70, 160, 255),
-	orange = Color3.fromRGB(255, 150, 60),
-	grey = Color3.fromRGB(170, 165, 185),
+	purple = Color3.fromRGB(150, 98, 250),
+	blue = Color3.fromRGB(72, 160, 255),
+	orange = Color3.fromRGB(255, 152, 60),
+	grey = Color3.fromRGB(160, 154, 182),
 	white = Color3.new(1, 1, 1),
 }
 
@@ -47,6 +50,21 @@ function Theme.new(className: string, props: Props?, children: { Instance }?): a
 end
 local new = Theme.new
 
+local function darker(c: Color3, k: number): Color3
+	return c:Lerp(Color3.new(0, 0, 0), k)
+end
+local function lighter(c: Color3, k: number): Color3
+	return c:Lerp(Color3.new(1, 1, 1), k)
+end
+Theme.darker = darker
+Theme.lighter = lighter
+
+function Theme.tween(obj: Instance, t: number, props: { [string]: any }, style: Enum.EasingStyle?, dir: Enum.EasingDirection?): Tween
+	local tw = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), props)
+	tw:Play()
+	return tw
+end
+
 function Theme.corner(r: number): UICorner
 	return new("UICorner", { CornerRadius = UDim.new(0, r) })
 end
@@ -57,11 +75,12 @@ function Theme.stroke(thickness: number, color: Color3?, transparency: number?):
 		Color = color or Theme.C.stroke,
 		Transparency = transparency or 0,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		LineJoinMode = Enum.LineJoinMode.Round,
 	})
 end
 
 function Theme.textStroke(thickness: number, color: Color3?): UIStroke
-	return new("UIStroke", { Thickness = thickness, Color = color or Theme.C.stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual })
+	return new("UIStroke", { Thickness = thickness, Color = color or Theme.C.stroke, ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual, LineJoinMode = Enum.LineJoinMode.Round })
 end
 
 function Theme.pad(px: number): UIPadding
@@ -105,48 +124,103 @@ function Theme.text(props: Props): TextLabel
 	return t
 end
 
--- Chunky game button: colored body, darker drop edge, press/hover animation.
+function Theme.icon(name: string, size: UDim2, parent: Instance?, props: Props?): ImageLabel
+	local img = new("ImageLabel", {
+		Name = "Icon",
+		Size = size,
+		BackgroundTransparency = 1,
+		Image = Icons[name] or "",
+		ScaleType = Enum.ScaleType.Fit,
+		Parent = parent,
+	})
+	for k, v in props or {} do
+		(img :: any)[k] = v
+	end
+	return img
+end
+
+-- Glossy highlight across the top half of a rounded shape.
+local function shine(parent: Instance, radius: number)
+	local s = new("Frame", {
+		Name = "Shine",
+		Size = UDim2.new(1, -8, 0.42, 0),
+		Position = UDim2.fromOffset(4, 3),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.72,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		Parent = parent,
+	})
+	Theme.corner(math.max(4, radius - 3)).Parent = s
+	new("UIGradient", {
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) }),
+		Rotation = 90,
+		Parent = s,
+	})
+	return s
+end
+Theme.shine = shine
+
+-- Candy button: dark lip below, colored face with gradient + shine, physical press, smooth hover.
+-- Returns the TextButton (input + layout); visuals live in its child "Face". The label is "Label".
 function Theme.button(props: Props, onClick: (() -> ())?): TextButton
 	local color: Color3 = props.Color or Theme.C.green
+	local radius = props.Radius or 14
+	local lip = props.Lip or 5
 	local b = new("TextButton", {
 		Name = props.Name or "Button",
 		Size = props.Size or UDim2.fromOffset(160, 50),
 		Position = props.Position or UDim2.new(),
 		AnchorPoint = props.AnchorPoint or Vector2.zero,
-		BackgroundColor3 = color,
+		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = "",
 		LayoutOrder = props.LayoutOrder or 0,
+		ZIndex = props.ZIndex or 1,
 		Parent = props.Parent,
 	})
-	Theme.corner(props.Radius or 12).Parent = b
-	Theme.stroke(3).Parent = b
-	Theme.gradient(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200), 90).Parent = b
+	local lipFrame = new("Frame", { Name = "Lip", Size = UDim2.new(1, 0, 1, -lip), Position = UDim2.fromOffset(0, lip), BackgroundColor3 = darker(color, 0.38), Parent = b })
+	Theme.corner(radius).Parent = lipFrame
+	Theme.stroke(3).Parent = lipFrame
+	local face = new("Frame", { Name = "Face", Size = UDim2.new(1, 0, 1, -lip), BackgroundColor3 = color, Parent = b })
+	Theme.corner(radius).Parent = face
+	Theme.stroke(3).Parent = face
+	Theme.gradient(lighter(color, 0.25), darker(color, 0.08), 90).Parent = face
+	shine(face, radius)
 	local label = Theme.text({
 		Name = "Label",
-		Size = UDim2.new(1, -12, 1, -8),
+		Size = UDim2.new(1, -14, 1, -8),
 		Position = UDim2.fromScale(0.5, 0.5),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Text = props.Text or "",
-		Stroke = 2,
+		Stroke = 2.4,
 		MaxSize = props.TextSize or 26,
-		Parent = b,
+		ZIndex = 3,
+		Parent = face,
 	})
 	local scale = new("UIScale", { Parent = b })
-	local function tween(s: number)
-		TweenService:Create(scale, TweenInfo.new(0.08, Enum.EasingStyle.Quad), { Scale = s }):Play()
-	end
+	local hovering = false
 	b.MouseEnter:Connect(function()
-		tween(1.05)
+		hovering = true
+		if not b:GetAttribute("Disabled") then
+			Theme.tween(scale, 0.18, { Scale = 1.05 }, Enum.EasingStyle.Back)
+		end
 	end)
 	b.MouseLeave:Connect(function()
-		tween(1)
+		hovering = false
+		Theme.tween(scale, 0.18, { Scale = 1 })
+		Theme.tween(face, 0.1, { Position = UDim2.new() })
 	end)
 	b.MouseButton1Down:Connect(function()
-		tween(0.93)
+		if b:GetAttribute("Disabled") then
+			return
+		end
+		Theme.tween(face, 0.06, { Position = UDim2.fromOffset(0, lip - 1) }, Enum.EasingStyle.Quad)
+		Theme.tween(scale, 0.08, { Scale = 0.97 }, Enum.EasingStyle.Quad)
 	end)
 	b.MouseButton1Up:Connect(function()
-		tween(1.05)
+		Theme.tween(face, 0.16, { Position = UDim2.new() }, Enum.EasingStyle.Back)
+		Theme.tween(scale, 0.16, { Scale = hovering and 1.05 or 1 }, Enum.EasingStyle.Back)
 	end)
 	if onClick then
 		b.Activated:Connect(function()
@@ -160,79 +234,90 @@ function Theme.button(props: Props, onClick: (() -> ())?): TextButton
 	return b
 end
 
-function Theme.setButton(b: TextButton, text: string?, color: Color3?, disabled: boolean?)
-	if text then
-		(b:FindFirstChild("Label") :: TextLabel).Text = text
-	end
-	if color then
-		b.BackgroundColor3 = color
-	end
-	b:SetAttribute("Disabled", disabled == true)
-	b.BackgroundTransparency = disabled and 0.35 or 0
+function Theme.buttonLabel(b: Instance): TextLabel
+	return b:FindFirstChild("Label", true) :: TextLabel
 end
 
+function Theme.setButton(b: TextButton, text: string?, color: Color3?, disabled: boolean?)
+	local face = b:FindFirstChild("Face") :: Frame
+	local lipFrame = b:FindFirstChild("Lip") :: Frame
+	if text then
+		Theme.buttonLabel(b).Text = text
+	end
+	if color and face then
+		face.BackgroundColor3 = color
+		local g = face:FindFirstChildOfClass("UIGradient")
+		if g then
+			g.Color = ColorSequence.new(lighter(color, 0.25), darker(color, 0.08))
+		end
+		lipFrame.BackgroundColor3 = darker(color, 0.38)
+	end
+	b:SetAttribute("Disabled", disabled == true)
+	if face then
+		face.BackgroundTransparency = disabled and 0.25 or 0
+		lipFrame.BackgroundTransparency = disabled and 0.25 or 0
+		Theme.buttonLabel(b).TextTransparency = disabled and 0.25 or 0
+	end
+end
+
+-- Panel: rounded body with a soft vertical gradient, dark outline and a faint inner highlight.
 function Theme.panel(props: Props): Frame
+	local color: Color3 = props.Color or Theme.C.panel
+	local radius = props.Radius or 18
 	local f = new("Frame", {
 		Name = props.Name or "Panel",
 		Size = props.Size,
 		Position = props.Position or UDim2.new(),
 		AnchorPoint = props.AnchorPoint or Vector2.zero,
-		BackgroundColor3 = props.Color or Theme.C.panel,
+		BackgroundColor3 = color,
 		LayoutOrder = props.LayoutOrder or 0,
 		Parent = props.Parent,
 	})
-	Theme.corner(props.Radius or 16).Parent = f
-	Theme.stroke(props.StrokeWidth or 4).Parent = f
-	return f
-end
-
--- Coin icon drawn with frames (gold disc, inner rim, shine).
-function Theme.coinIcon(size: number, parent: Instance?): Frame
-	local f = new("Frame", { Size = UDim2.fromOffset(size, size), BackgroundColor3 = Color3.fromRGB(255, 196, 40), Parent = parent })
-	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = f })
-	Theme.stroke(2).Parent = f
+	Theme.corner(radius).Parent = f
+	Theme.stroke(props.StrokeWidth or 3).Parent = f
+	Theme.gradient(lighter(color, 0.08), darker(color, 0.06), 90).Parent = f
 	local inner = new("Frame", {
-		Size = UDim2.fromScale(0.62, 0.62),
-		Position = UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = Color3.fromRGB(255, 226, 110),
+		Name = "Inner",
+		Size = UDim2.new(1, -6, 1, -6),
+		Position = UDim2.fromOffset(3, 3),
+		BackgroundTransparency = 1,
+		ZIndex = f.ZIndex,
 		Parent = f,
 	})
-	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = inner })
-	new("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(205, 140, 20), Parent = inner })
-	local shine = new("Frame", {
-		Size = UDim2.fromScale(0.22, 0.22),
-		Position = UDim2.fromScale(0.28, 0.24),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		Parent = f,
-	})
-	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = shine })
+	Theme.corner(math.max(4, radius - 3)).Parent = inner
+	Theme.stroke(2, Color3.fromRGB(150, 180, 255), 0.62).Parent = inner
 	return f
 end
 
--- Crystal icon: rotated square gem with a facet highlight.
-function Theme.crystalIcon(size: number, parent: Instance?, color: Color3?): Frame
-	local holder = new("Frame", { Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, Parent = parent })
-	local gem = new("Frame", {
-		Size = UDim2.fromScale(0.66, 0.66),
-		Position = UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Rotation = 45,
-		BackgroundColor3 = color or Theme.C.crystal,
-		Parent = holder,
-	})
-	new("UICorner", { CornerRadius = UDim.new(0, 3), Parent = gem })
-	Theme.stroke(2).Parent = gem
-	Theme.gradient(Color3.new(1, 1, 1), Color3.fromRGB(170, 170, 200), 45).Parent = gem
-	local facet = new("Frame", {
-		Size = UDim2.fromScale(0.4, 0.4),
-		Position = UDim2.fromScale(0.15, 0.15),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 0.35,
-		Parent = gem,
-	})
-	new("UICorner", { CornerRadius = UDim.new(0, 2), Parent = facet })
-	return holder
+-- Dark glass panel for the HUD.
+function Theme.glass(props: Props): Frame
+	props.Color = props.Color or Theme.C.glass
+	local f = Theme.panel(props)
+	f.BackgroundTransparency = props.Transparency or 0.12
+	local g = f:FindFirstChildOfClass("UIGradient") :: UIGradient
+	g.Color = ColorSequence.new(lighter(props.Color, 0.12), darker(props.Color, 0.15))
+	return f
+end
+
+-- Progress bar with a gradient fill and shine; returns the fill frame (tween its Size X scale).
+function Theme.bar(parent: Instance, size: UDim2, pos: UDim2, a: Color3, b: Color3): (Frame, Frame)
+	local bg = new("Frame", { Name = "Bar", Size = size, Position = pos, BackgroundColor3 = Color3.fromRGB(18, 12, 38), Parent = parent })
+	Theme.corner(100).Parent = bg
+	Theme.stroke(2).Parent = bg
+	local fill = new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = a, Parent = bg })
+	Theme.corner(100).Parent = fill
+	Theme.gradient(lighter(a, 0.15), b, 0).Parent = fill
+	local s = new("Frame", { Size = UDim2.new(1, -6, 0.38, 0), Position = UDim2.fromOffset(3, 2), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.6, Parent = fill })
+	Theme.corner(100).Parent = s
+	return fill, bg
+end
+
+function Theme.coinIcon(size: number, parent: Instance?): ImageLabel
+	return Theme.icon("coin", UDim2.fromOffset(size, size), parent)
+end
+
+function Theme.crystalIcon(size: number, parent: Instance?, _color: Color3?): ImageLabel
+	return Theme.icon("gem", UDim2.fromOffset(size, size), parent)
 end
 
 -- A 3D icon: renders a model in a ViewportFrame with a fixed camera.
@@ -240,8 +325,8 @@ function Theme.viewport(model: Model, size: UDim2, parent: Instance?, yaw: numbe
 	local vf = new("ViewportFrame", {
 		Size = size,
 		BackgroundTransparency = 1,
-		Ambient = Color3.fromRGB(190, 190, 205),
-		LightColor = Color3.fromRGB(255, 250, 235),
+		Ambient = Color3.fromRGB(200, 196, 214),
+		LightColor = Color3.fromRGB(255, 248, 232),
 		LightDirection = Vector3.new(-0.6, -1, -0.8),
 		Parent = parent,
 	})
@@ -271,7 +356,6 @@ function Theme.creatureIcon(id: string, size: UDim2, parent: Instance?, silhouet
 			end
 		end
 	end
-	-- creatures face -Z; yaw 200 shows a 3/4 front view
 	return Theme.viewport(m, size, parent, 160)
 end
 
@@ -283,7 +367,7 @@ function Theme.fmt(n: number): string
 		return string.format("%.2fB", n / 1e9)
 	elseif n >= 1e6 then
 		return string.format("%.2fM", n / 1e6)
-	elseif n >= 1e4 then
+	elseif n >= 1e5 then
 		return string.format("%.1fK", n / 1e3)
 	end
 	local s = tostring(n)
@@ -291,10 +375,27 @@ function Theme.fmt(n: number): string
 	return (out:gsub("^,", ""))
 end
 
-function Theme.tween(obj: Instance, t: number, props: { [string]: any }, style: Enum.EasingStyle?, dir: Enum.EasingDirection?): Tween
-	local tw = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
-	tw:Play()
-	return tw
+-- Smoothly counts a label from its current value to `target` (number formatting via Theme.fmt).
+local counters: { [TextLabel]: NumberValue } = {}
+function Theme.countTo(label: TextLabel, target: number, suffix: string?, duration: number?)
+	local nv = counters[label]
+	if not nv then
+		local v = Instance.new("NumberValue")
+		v.Value = target
+		counters[label] = v
+		v.Changed:Connect(function(x)
+			label.Text = Theme.fmt(x) .. (label:GetAttribute("Suffix") or "")
+		end)
+		label:SetAttribute("Suffix", suffix or "")
+		label.Text = Theme.fmt(target) .. (suffix or "")
+		label.Destroying:Connect(function()
+			counters[label] = nil
+			v:Destroy()
+		end)
+		return
+	end
+	label:SetAttribute("Suffix", suffix or "")
+	TweenService:Create(nv, TweenInfo.new(duration or 0.6, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Value = target }):Play()
 end
 
 return Theme
