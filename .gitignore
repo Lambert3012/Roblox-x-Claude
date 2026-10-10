@@ -1,0 +1,7 @@
+build/
+*.rbxlx.lock
+.env
+.env.*
+__pycache__/
+sourcemap.json
+Thumbs.db

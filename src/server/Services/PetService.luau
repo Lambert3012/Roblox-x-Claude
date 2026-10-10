@@ -1,0 +1,281 @@
+--!strict
+-- Eggs (buy + hatch stored), the creature inventory and equipping. Every random result is rolled here
+-- before the client sees anything; the client only animates the result it receives.
+
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Economy = require(Shared.Config.Economy)
+local Creatures = require(Shared.Config.Creatures)
+local Stats = require(Shared.Logic.Stats)
+local Roll = require(Shared.Logic.Roll)
+local Remotes = require(Shared.Remotes)
+local PlayerData = require(script.Parent.PlayerData)
+local Progress = require(script.Parent.Progress)
+local Guard = require(script.Parent.Guard)
+
+local PetService = {}
+
+local STATION_RANGE = 18
+local INCUBATOR_RANGE = 20
+
+local rng = Random.new()
+local stations: { [string]: { Vector3 } } = {}
+local incubatorPos: (Player) -> Vector3? = function(_: Player)
+	return nil
+end
+
+local EGG_XP = { Starter = 10, Meadow = 10, Crystal = 40, Void = 150, Rift = 60, RareRift = 120 }
+
+local function newPet(data: any, id: string): string
+	data.petSeq += 1
+	local uid = "p" .. data.petSeq
+	data.pets[uid] = { id = id }
+	return uid
+end
+
+-- Rolls and adds `count` creatures from eggId. Caller has already validated money/space.
+local function hatch(player: Player, data: any, eggId: string, count: number): { any }
+	local egg = Creatures.Eggs[eggId]
+	local results = {}
+	for _ = 1, count do
+		local id = Roll.pick(egg.chances, rng:NextNumber(0, 100))
+		local isNew = not data.discovered[id]
+		data.discovered[id] = true
+		local uid = newPet(data, id)
+		Progress.bump(data, "eggsOpened", 1)
+		if eggId == "Crystal" then
+			Progress.bump(data, "crystalEggs", 1)
+		end
+		Progress.addXp(data, EGG_XP[eggId] or 10)
+		table.insert(results, { uid = uid, id = id, new = isNew })
+	end
+	PlayerData.fx(player, "Hatch", { egg = eggId, results = results, quick = (data.buildings.Incubator or 1) >= 2 })
+	return results
+end
+
+local function maxHatch(data: any): number
+	return (data.buildings.Incubator or 1) >= 3 and 3 or 1
+end
+
+local function nearStation(player: Player, eggId: string): boolean
+	for _, pos in stations[eggId] or {} do
+		if Guard.near(player, pos, STATION_RANGE) then
+			return true
+		end
+	end
+	return false
+end
+
+function PetService.buyEgg(player: Player, eggId: any, count: any): (boolean, any)
+	local egg = typeof(eggId) == "string" and Creatures.Eggs[eggId]
+	if not egg or not egg.price then
+		return false, "Unknown egg"
+	end
+	if count == nil then
+		count = 1
+	end
+	if not Guard.isInt(count, 1, 3) then
+		return false, "Invalid amount"
+	end
+	if not Guard.rate(player, "egg", 0.6) then
+		return false, "Too fast"
+	end
+	if not nearStation(player, eggId) then
+		return false, `Go to the {egg.name} station`
+	end
+	return PlayerData.mutate(player, function(data)
+		if count > maxHatch(data) then
+			return false, "Triple Hatch needs Incubator level 3"
+		end
+		if egg.zone and not data.zones[egg.zone] then
+			return false, "Zone locked"
+		end
+		local cost = (egg.price :: number) * count
+		if data.coins < cost then
+			return false, "Not enough coins"
+		end
+		if Stats.countPets(data) + count > Economy.PET_INVENTORY_CAP then
+			return false, "Creature inventory full - release some creatures"
+		end
+		data.coins -= cost
+		return true, hatch(player, data, eggId, count)
+	end)
+end
+
+function PetService.hatchStored(player: Player, eggId: any, count: any): (boolean, any)
+	local egg = typeof(eggId) == "string" and Creatures.Eggs[eggId]
+	if not egg then
+		return false, "Unknown egg"
+	end
+	if count == nil then
+		count = 1
+	end
+	if not Guard.isInt(count, 1, 3) then
+		return false, "Invalid amount"
+	end
+	if not Guard.rate(player, "egg", 0.6) then
+		return false, "Too fast"
+	end
+	local inc = incubatorPos(player)
+	if not inc or not Guard.near(player, inc, INCUBATOR_RANGE) then
+		return false, "Hatch stored eggs at your Incubator"
+	end
+	return PlayerData.mutate(player, function(data)
+		if count > maxHatch(data) then
+			return false, "Triple Hatch needs Incubator level 3"
+		end
+		local have = data.eggs[eggId] or 0
+		if have < count then
+			return false, "You don't have that egg"
+		end
+		if Stats.countPets(data) + count > Economy.PET_INVENTORY_CAP then
+			return false, "Creature inventory full - release some creatures"
+		end
+		data.eggs[eggId] = if have - count > 0 then have - count else nil
+		return true, hatch(player, data, eggId, count)
+	end)
+end
+
+-- Grants a stored egg (rift deliveries). Returns false if storage is full.
+function PetService.grantEgg(player: Player, eggId: string): boolean
+	return PlayerData.mutate(player, function(data)
+		local have = data.eggs[eggId] or 0
+		local total = 0
+		for _, n in data.eggs do
+			total += n
+		end
+		if total >= Economy.MAX_STORED_EGGS then
+			return false
+		end
+		data.eggs[eggId] = have + 1
+		return true
+	end) == true
+end
+
+local function syncAttributes(player: Player, data: any)
+	local ids = {}
+	for _, uid in data.equipped do
+		local pet = data.pets[uid]
+		if pet then
+			table.insert(ids, pet.id)
+		end
+	end
+	player:SetAttribute("Pets", table.concat(ids, ","))
+end
+PetService.syncAttributes = syncAttributes
+
+function PetService.action(player: Player, action: any, uid: any): (boolean, string)
+	if typeof(action) ~= "string" then
+		return false, "Invalid"
+	end
+	if not Guard.rate(player, "pet", 0.12) then
+		return false, "Too fast"
+	end
+	return PlayerData.mutate(player, function(data)
+		if action == "equipBest" then
+			local list = {}
+			for id, pet in data.pets do
+				table.insert(list, { uid = id, power = Creatures.power(pet.id) })
+			end
+			table.sort(list, function(a, b)
+				return a.power > b.power
+			end)
+			data.equipped = {}
+			for i = 1, math.min(Stats.petSlots(data), #list) do
+				table.insert(data.equipped, list[i].uid)
+			end
+			data.stats.equipped = math.max(data.stats.equipped or 0, #data.equipped)
+			return true, "ok"
+		elseif action == "unequipAll" then
+			data.equipped = {}
+			return true, "ok"
+		end
+		if typeof(uid) ~= "string" or not data.pets[uid] then
+			return false, "Unknown creature"
+		end
+		local idx = table.find(data.equipped, uid)
+		if action == "equip" then
+			if idx then
+				return false, "Already equipped"
+			end
+			if #data.equipped >= Stats.petSlots(data) then
+				return false, "All slots are full - unequip one first"
+			end
+			table.insert(data.equipped, uid)
+			data.stats.equipped = math.max(data.stats.equipped or 0, #data.equipped)
+			return true, "ok"
+		elseif action == "unequip" then
+			if not idx then
+				return false, "Not equipped"
+			end
+			table.remove(data.equipped, idx)
+			return true, "ok"
+		elseif action == "release" then
+			if idx then
+				return false, "Unequip it first"
+			end
+			if table.find(data.displays, uid) then
+				return false, "Remove it from your display first"
+			end
+			local def = Creatures.ById[data.pets[uid].id]
+			data.pets[uid] = nil
+			Progress.addCoins(data, Creatures.RELEASE_VALUE[def.rarity])
+			return true, "ok"
+		end
+		return false, "Invalid"
+	end)
+end
+
+function PetService.setDisplay(player: Player, slot: any, uid: any): (boolean, string)
+	if not Guard.isInt(slot, 1, 6) then
+		return false, "Invalid slot"
+	end
+	if not Guard.rate(player, "display", 0.2) then
+		return false, "Too fast"
+	end
+	return PlayerData.mutate(player, function(data)
+		if slot > Stats.displaySlots(data) then
+			return false, "Buy more Display Stands first"
+		end
+		if uid == nil or uid == false then
+			if data.displays[slot] then
+				data.displays[slot] = false
+			end
+		else
+			if typeof(uid) ~= "string" or not data.pets[uid] then
+				return false, "Unknown creature"
+			end
+			for i, other in data.displays do
+				if other == uid then
+					data.displays[i] = false -- a creature can only stand on one display
+				end
+			end
+			data.displays[slot] = uid
+		end
+		return true, "ok"
+	end)
+end
+
+function PetService.setIncubatorLookup(fn: (Player) -> Vector3?)
+	incubatorPos = fn
+end
+
+function PetService.start()
+	for _, m in CollectionService:GetTagged("EggStation") do
+		local id = m:GetAttribute("Egg")
+		if typeof(id) == "string" then
+			stations[id] = stations[id] or {}
+			table.insert(stations[id], (m :: BasePart).Position)
+		end
+	end
+	Remotes.get("BuyEgg").OnServerInvoke = PetService.buyEgg
+	Remotes.get("HatchStored").OnServerInvoke = PetService.hatchStored
+	Remotes.get("PetAction").OnServerInvoke = PetService.action
+	Remotes.get("SetDisplay").OnServerInvoke = PetService.setDisplay
+	PlayerData.onCommit(syncAttributes)
+	PlayerData.onLoaded(syncAttributes)
+end
+
+return PetService

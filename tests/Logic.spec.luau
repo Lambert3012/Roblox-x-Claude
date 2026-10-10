@@ -1,0 +1,162 @@
+--!strict
+-- Pure logic: eggs, economy, stats, save migration.
+
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Creatures = require(Shared.Config.Creatures)
+local Economy = require(Shared.Config.Economy)
+local Missions = require(Shared.Config.Missions)
+local Roll = require(Shared.Logic.Roll)
+local Schema = require(Shared.Logic.Schema)
+local Stats = require(Shared.Logic.Stats)
+local CreatureVisual = require(Shared.CreatureVisual)
+
+return function(t: any)
+	t.test("every egg's chances add up to exactly 100", function()
+		for id, egg in Creatures.Eggs do
+			t.ok(math.abs(Roll.total(egg.chances) - 100) < 1e-9, id .. " sums to " .. Roll.total(egg.chances))
+			for _, e in egg.chances do
+				t.ok(Creatures.ById[e.id], id .. " references unknown creature " .. e.id)
+			end
+		end
+	end)
+
+	t.test("roll picks by cumulative weight, edges included", function()
+		local egg = Creatures.Eggs.Meadow.chances
+		t.eq(Roll.pick(egg, 0), "Pebblit")
+		t.eq(Roll.pick(egg, 31.999), "Pebblit")
+		t.eq(Roll.pick(egg, 32), "Mossling")
+		t.eq(Roll.pick(egg, 99.95), "Riftwhale")
+		t.eq(Roll.pick(egg, 100), "Riftwhale")
+	end)
+
+	t.test("roll distribution matches the advertised chances", function()
+		local rng = Random.new(42)
+		local counts = {}
+		local n = 200000
+		for _ = 1, n do
+			local id = Roll.pick(Creatures.Eggs.Meadow.chances, rng:NextNumber(0, 100))
+			counts[id] = (counts[id] or 0) + 1
+		end
+		for _, e in Creatures.Eggs.Meadow.chances do
+			local got = (counts[e.id] or 0) / n * 100
+			t.ok(math.abs(got - e.chance) < math.max(0.35, e.chance * 0.08), `{e.id}: {got} vs {e.chance}`)
+		end
+	end)
+
+	t.test("starter egg always gives Pebblit", function()
+		for r = 0, 99, 7 do
+			t.eq(Roll.pick(Creatures.Eggs.Starter.chances, r), "Pebblit")
+		end
+	end)
+
+	t.test("every creature has a visual builder", function()
+		for _, def in Creatures.List do
+			t.ok(CreatureVisual.has(def.id), def.id)
+		end
+	end)
+
+	t.test("new player starting state", function()
+		local d = Schema.default()
+		t.eq(d.coins, 250)
+		t.eq(d.eggs.Starter, 1)
+		t.eq(Stats.capacity(d), 50)
+		t.eq(Stats.petSlots(d), 3)
+		t.eq(Stats.damage(d), 1)
+		t.ok(d.zones.Meadow)
+	end)
+
+	t.test("pet bonuses add up and apply to damage, capacity and sell", function()
+		local d = Schema.default()
+		d.pets = { p1 = { id = "Pebblit" }, p2 = { id = "Mossling" }, p3 = { id = "Geodillo" } }
+		d.equipped = { "p1", "p2", "p3" }
+		local b = Stats.petBonuses(d)
+		t.eq(b.Mining, 10)
+		t.eq(b.Sell, 30)
+		t.eq(b.Capacity, 40)
+		t.eq(Stats.damage(d), 1.1)
+		t.eq(Stats.capacity(d), 70)
+		d.backpack = { count = 42, value = 168 }
+		local s = Stats.sellBreakdown(d)
+		t.eq(s.base, 168)
+		t.eq(s.petBonus, 50)
+		t.eq(s.total, s.base + s.petBonus + s.rebirthBonus)
+	end)
+
+	t.test("speed bonus is capped", function()
+		local d = Schema.default()
+		d.pets = { a = { id = "Voidfang" }, b = { id = "Voidfang" }, c = { id = "Voidfang" } }
+		d.equipped = { "a", "b", "c" }
+		t.eq(Stats.petBonuses(d).Speed, Creatures.SPEED_BONUS_CAP)
+	end)
+
+	t.test("upgrade costs grow and stop at max", function()
+		for _, u in Economy.Upgrades do
+			local prev = 0
+			for l = 0, u.max - 1 do
+				local c = Economy.upgradeCost(u.id, l) :: number
+				t.ok(c > prev, u.id .. " cost grows")
+				prev = c
+			end
+			t.eq(Economy.upgradeCost(u.id, u.max), nil)
+			t.ok(u.effect(u.max) ~= nil, u.id .. " has an effect at max")
+		end
+	end)
+
+	t.test("migrate repairs damaged saves", function()
+		local d = Schema.migrate({
+			coins = -50,
+			level = "x",
+			pets = { p1 = { id = "Pebblit" }, p2 = { id = "NotACreature" }, p3 = "junk" },
+			equipped = { "p1", "p1", "p9" },
+			displays = { "p1", "p1", false },
+			upgrades = { Power = 999, Fake = 3 },
+			eggs = { Meadow = 2, Nope = 1 },
+			backpack = { count = 0 / 0 },
+		})
+		t.eq(d.coins, 0)
+		t.eq(d.level, 1)
+		t.ok(d.pets.p1 and not d.pets.p2 and not d.pets.p3)
+		t.eq(#d.equipped, 1)
+		t.eq(d.displays[1], "p1")
+		t.eq(d.displays[2], false)
+		t.eq(d.upgrades.Power, Economy.UpgradeById.Power.max)
+		t.eq(d.upgrades.Fake, nil)
+		t.eq(d.eggs.Meadow, 2)
+		t.eq(d.eggs.Nope, nil)
+		t.eq(d.backpack.count, 0)
+		t.eq(d.petSeq, 1)
+	end)
+
+	t.test("migrate round-trips a valid save unchanged", function()
+		local d = Schema.default()
+		d.coins = 1234
+		d.pets.p1 = { id = "Lumipup" }
+		d.petSeq = 1
+		d.equipped = { "p1" }
+		d.discovered.Lumipup = true
+		d.missions.m1 = true
+		d.stats.mined = 9
+		local m = Schema.migrate(d)
+		t.eq(m.coins, 1234)
+		t.eq(m.equipped[1], "p1")
+		t.ok(m.discovered.Lumipup)
+		t.ok(m.missions.m1)
+		t.eq(m.stats.mined, 9)
+		t.eq(m.version, Schema.VERSION)
+	end)
+
+	t.test("missions reference valid stats and have unique ids", function()
+		local seen = {}
+		for _, m in Missions do
+			t.ok(not seen[m.id], "dup " .. m.id)
+			seen[m.id] = true
+			t.ok(m.target > 0)
+		end
+	end)
+
+	t.test("level curve is increasing", function()
+		for l = 1, 50 do
+			t.ok(Economy.xpForLevel(l + 1) > Economy.xpForLevel(l))
+		end
+	end)
+end

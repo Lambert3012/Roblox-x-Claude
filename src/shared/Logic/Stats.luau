@@ -1,0 +1,133 @@
+--!strict
+-- Pure stat math. Server uses it for every payout; client uses the same code to display numbers,
+-- so the UI can never disagree with what the server pays.
+
+local Shared = script.Parent.Parent
+local Economy = require(Shared.Config.Economy)
+local Creatures = require(Shared.Config.Creatures)
+
+local Stats = {}
+
+function Stats.upgradeValue(data: any, id: string): number
+	local def = Economy.UpgradeById[id]
+	return def.effect(math.clamp(data.upgrades[id] or 0, 0, def.max))
+end
+
+-- Sum of equipped creature bonuses per category, in percent.
+function Stats.petBonuses(data: any): { [string]: number }
+	local sums = { Mining = 0, Sell = 0, Capacity = 0, Speed = 0, Rift = 0 }
+	for _, uid in data.equipped do
+		local pet = data.pets[uid]
+		local def = pet and Creatures.ById[pet.id]
+		if def then
+			for k, v in def.bonuses do
+				sums[k] += v
+			end
+		end
+	end
+	sums.Speed = math.min(sums.Speed, Creatures.SPEED_BONUS_CAP)
+	return sums
+end
+
+local function perk(data: any, id: string): number
+	return data.perks[id] or 0
+end
+
+function Stats.damage(data: any): number
+	local pets = Stats.petBonuses(data)
+	return Stats.upgradeValue(data, "Power") * (1 + pets.Mining / 100) * (1 + perk(data, "Fortune") * 0.05)
+end
+
+function Stats.cooldown(data: any): number
+	return Stats.upgradeValue(data, "Speed")
+end
+
+function Stats.yield(data: any): number
+	return Stats.upgradeValue(data, "Yield")
+end
+
+function Stats.capacity(data: any): number
+	local pets = Stats.petBonuses(data)
+	local base = Stats.upgradeValue(data, "Backpack")
+	return math.floor(base * (1 + pets.Capacity / 100 + perk(data, "Satchel") * 0.15) + 1e-6)
+end
+
+function Stats.walkSpeed(data: any): number
+	local pets = Stats.petBonuses(data)
+	return Stats.upgradeValue(data, "Boots") * (1 + pets.Speed / 100)
+end
+
+function Stats.petSlots(data: any): number
+	return Stats.upgradeValue(data, "PetSlots")
+end
+
+function Stats.displaySlots(data: any): number
+	return Stats.upgradeValue(data, "Displays")
+end
+
+-- Sell breakdown for the current backpack. All parts are integers and add up exactly to total.
+function Stats.sellBreakdown(data: any): { count: number, base: number, petBonus: number, rebirthBonus: number, total: number }
+	local pets = Stats.petBonuses(data)
+	local base = math.floor(data.backpack.value)
+	local petBonus = math.floor(base * pets.Sell / 100 + 1e-6)
+	local rebirthBonus = math.floor(base * perk(data, "Haul") * 0.10 + 1e-6)
+	return {
+		count = data.backpack.count,
+		base = base,
+		petBonus = petBonus,
+		rebirthBonus = rebirthBonus,
+		total = base + petBonus + rebirthBonus,
+	}
+end
+
+function Stats.bestZone(data: any): number
+	local best = 1
+	for i, z in Economy.Zones do
+		if data.zones[z.id] then
+			best = i
+		end
+	end
+	return best
+end
+
+function Stats.deliveryCoins(data: any): number
+	local pets = Stats.petBonuses(data)
+	local beacon = (data.buildings.Beacon or 0) >= 2 and 0.5 or 0
+	local scale = ({ 1, 8, 60 })[Stats.bestZone(data)]
+	return math.floor(Economy.Heist.COIN_REWARD * scale * (1 + pets.Rift / 100 + beacon))
+end
+
+function Stats.countPets(data: any): number
+	local n = 0
+	for _ in data.pets do
+		n += 1
+	end
+	return n
+end
+
+function Stats.countDiscovered(data: any): number
+	local n = 0
+	for _ in data.discovered do
+		n += 1
+	end
+	return n
+end
+
+function Stats.missionValue(data: any, stat: string): number
+	if stat == "discovered" then
+		return Stats.countDiscovered(data)
+	elseif stat == "zones" then
+		return Stats.bestZone(data)
+	elseif stat == "level" then
+		return data.level
+	elseif stat == "rebirths" then
+		return data.rebirths
+	elseif stat == "extractor" then
+		return data.buildings.Extractor or 0
+	elseif stat == "equipped" then
+		return math.max(#data.equipped, data.stats.equipped or 0)
+	end
+	return data.stats[stat] or 0
+end
+
+return Stats

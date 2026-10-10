@@ -1,0 +1,187 @@
+--!strict
+-- Studio-only developer commands used for automated playtesting through MCP.
+-- They drive the real services with the real player, so they exercise the same validation paths.
+
+local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Services = script.Parent.Services
+
+return function(DevCommands: any)
+	local PlayerData = require(Services.PlayerData) :: any
+	local IslandService = require(Services.IslandService) :: any
+	local CrystalService = require(Services.CrystalService) :: any
+	local ShopService = require(Services.ShopService) :: any
+	local PetService = require(Services.PetService) :: any
+
+	local function who(name: string?): Player
+		if name and name ~= "" then
+			local p = Players:FindFirstChild(name)
+			if p then
+				return p :: Player
+			end
+		end
+		local p = Players:GetPlayers()[1]
+		assert(p, "no player")
+		return p
+	end
+
+	local function tp(player: Player, pos: Vector3)
+		IslandService.teleport(player, CFrame.new(pos + Vector3.new(0, 4, 0)), player:GetAttribute("Zone") or "Meadow")
+		task.wait(0.2)
+	end
+
+	DevCommands.register("list", function()
+		return table.concat(DevCommands.list(), ", ")
+	end)
+
+	DevCommands.register("runTests", function(filter: string?)
+		local TestRunner = require(ServerStorage:WaitForChild("Tests"):WaitForChild("TestRunner")) :: any
+		local passed, failed, report = TestRunner.run(if filter == "" then nil else filter)
+		return `{passed} passed, {failed} failed\n{report}`
+	end)
+
+	DevCommands.register("state", function(name: string?)
+		local p = who(name)
+		local d = PlayerData.get(p)
+		if not d then
+			return "not loaded"
+		end
+		local pets = {}
+		for uid, pet in d.pets do
+			table.insert(pets, uid .. "=" .. pet.id)
+		end
+		return HttpService:JSONEncode({
+			coins = d.coins,
+			level = d.level,
+			xp = d.xp,
+			backpack = d.backpack,
+			upgrades = d.upgrades,
+			eggs = d.eggs,
+			pets = pets,
+			equipped = d.equipped,
+			zones = d.zones,
+			buildings = d.buildings,
+			missions = d.missions,
+			stats = d.stats,
+			plot = IslandService.plotOf(p),
+			speed = p.Character and p.Character:FindFirstChildOfClass("Humanoid") and (p.Character :: any).Humanoid.WalkSpeed,
+			pets_attr = p:GetAttribute("Pets"),
+			mock = PlayerData.isMock(),
+		})
+	end)
+
+	DevCommands.register("give", function(field: string, amount: number, name: string?)
+		local p = who(name)
+		PlayerData.mutate(p, function(d)
+			if field == "coins" then
+				d.coins += amount
+			elseif field == "xp" then
+				d.xp += amount
+			elseif field == "level" then
+				d.level = amount
+			elseif field == "egg" then
+				d.eggs[tostring(amount)] = (d.eggs[tostring(amount)] or 0) + 1
+			elseif field == "zone" then
+				d.zones[tostring(amount)] = true
+			end
+		end)
+		return "ok"
+	end)
+
+	DevCommands.register("reset", function(name: string?)
+		local Schema = require(game.ReplicatedStorage.Shared.Logic.Schema) :: any
+		PlayerData.debugSet(who(name), Schema.default())
+		return "reset"
+	end)
+
+	-- Walk-free mining test: stand next to the nearest crystal of a zone and hit until it breaks.
+	DevCommands.register("mine", function(zone: string?, times: number?, name: string?)
+		local p = who(name)
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart
+		local best, bd = nil, math.huge
+		for _, c in CrystalService.debugList() do
+			if c.alive and c.zone == (zone or "Meadow") then
+				local d = (c.pos - root.Position).Magnitude
+				if d < bd then
+					best, bd = c, d
+				end
+			end
+		end
+		assert(best, "no crystal")
+		local away = (root.Position - best.pos) * Vector3.new(1, 0, 1)
+		tp(p, best.pos + (away.Magnitude > 0.1 and away.Unit or Vector3.xAxis) * 5)
+		local hits = 0
+		local id = best.id
+		local reasons = {}
+		for _ = 1, times or 60 do
+			if not best.alive then
+				break
+			end
+			local why = CrystalService.onMine(p, best.model)
+			if why then
+				reasons[why] = (reasons[why] or 0) + 1
+			end
+			hits += 1
+			task.wait(0.5)
+		end
+		local d = PlayerData.get(p)
+		local rootPos = (p.Character :: any).HumanoidRootPart.Position
+		return `crystal {id} alive={best.alive} hits={hits} backpack={d.backpack.count}/{d.backpack.value} rejects={HttpService:JSONEncode(reasons)} dist={math.floor((rootPos - best.pos).Magnitude)}`
+	end)
+
+	DevCommands.register("sell", function(name: string?)
+		local p = who(name)
+		local plot = IslandService.plotOf(p)
+		tp(p, IslandService.spot(plot, "Sell").Position + Vector3.new(4, 0, 0))
+		local ok, res = ShopService.sell(p)
+		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res))
+	end)
+
+	DevCommands.register("buyEgg", function(egg: string, count: number?, name: string?)
+		local p = who(name)
+		for _, m in CollectionService:GetTagged("EggStation") do
+			if m:GetAttribute("Egg") == egg then
+				tp(p, (m :: BasePart).Position + Vector3.new(7, 0, 0))
+			end
+		end
+		local ok, res = PetService.buyEgg(p, egg, count or 1)
+		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res))
+	end)
+
+	DevCommands.register("hatchStored", function(egg: string, name: string?)
+		local p = who(name)
+		local plot = IslandService.plotOf(p)
+		tp(p, IslandService.spot(plot, "Incubator").Position + Vector3.new(0, 0, 7))
+		local ok, res = PetService.hatchStored(p, egg, 1)
+		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res))
+	end)
+
+	DevCommands.register("pet", function(action: string, uid: string?, name: string?)
+		local ok, res = PetService.action(who(name), action, uid)
+		return tostring(ok) .. " " .. tostring(res)
+	end)
+
+	DevCommands.register("upgrade", function(id: string, name: string?)
+		local ok, res = ShopService.buyUpgrade(who(name), id)
+		return tostring(ok) .. " " .. tostring(res)
+	end)
+
+	DevCommands.register("tp", function(x: number, y: number, z: number, name: string?)
+		tp(who(name), Vector3.new(x, y, z))
+		return "ok"
+	end)
+
+	DevCommands.register("call", function(service: string, fn: string, ...)
+		local s = require(Services:FindFirstChild(service)) :: any
+		local results = table.pack(s[fn](who(nil), ...))
+		local out = {}
+		for i = 1, results.n do
+			local v = results[i]
+			table.insert(out, typeof(v) == "table" and HttpService:JSONEncode(v) or tostring(v))
+		end
+		return table.concat(out, " ")
+	end)
+end
