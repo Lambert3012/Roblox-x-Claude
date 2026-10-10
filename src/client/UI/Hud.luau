@@ -552,6 +552,39 @@ function Hud.bagScreenPos(): Vector2
 	return bag.AbsolutePosition + bag.AbsoluteSize * Vector2.new(0.15, 0.5)
 end
 
+-- Bouncing arrow above a bottom-nav button (quest guide for menu-only quests); nil hides it.
+local navArrow: TextLabel? = nil
+local navArrowTarget: string? = nil
+function Hud.pointAtNav(name: string?)
+	if name == navArrowTarget then
+		return
+	end
+	navArrowTarget = name
+	local b = name and refs["nav_" .. name]
+	if not b then
+		if navArrow then
+			navArrow.Visible = false
+		end
+		return
+	end
+	if not navArrow then
+		local arrow = Theme.text({ Name = "QuestArrow", Size = UDim2.fromOffset(60, 54), AnchorPoint = Vector2.new(0.5, 1), Text = "▼", TextColor3 = C.coin, Stroke = 3, MaxSize = 54, ZIndex = 8 })
+		navArrow = arrow
+		task.spawn(function()
+			while true do
+				local host = arrow.Parent :: GuiObject?
+				if host and arrow.Visible then
+					arrow.Position = UDim2.new(0.5, 0, 0, -4 - math.abs(math.sin(os.clock() * 4)) * 14)
+				end
+				task.wait()
+			end
+		end)
+	end
+	local arrow = navArrow :: TextLabel
+	arrow.Parent = b
+	arrow.Visible = true
+end
+
 function Hud.isMobile(): boolean
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end

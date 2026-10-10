@@ -5,7 +5,7 @@
 export type Mission = { id: string, text: string, stat: string, target: number, coins: number, xp: number }
 
 local Missions: { Mission } = {
-	{ id = "m1", text = "Mine 10 crystals", stat = "mined", target = 10, coins = 50, xp = 20 },
+	{ id = "m1", text = "Mine 5 crystals", stat = "mined", target = 5, coins = 50, xp = 20 },
 	{ id = "m2", text = "Sell your crystals at a Sell Portal", stat = "sells", target = 1, coins = 50, xp = 20 },
 	{ id = "m3", text = "Hatch your Starter Egg", stat = "eggsOpened", target = 1, coins = 75, xp = 25 },
 	{ id = "m4", text = "Equip a creature", stat = "equipped", target = 1, coins = 75, xp = 25 },

@@ -9,7 +9,7 @@ local Sound = require(Controllers.Sound)
 local Hud = require(UI.Hud)
 local Menus = require(UI.Menus)
 
-workspace:WaitForChild("World")
+workspace:WaitForChild("World", 600) -- explicit timeout: the world build can take a while, no "infinite yield" warning
 -- the server parents World before it is fully built; controllers scan tagged stations once at start
 if not workspace:GetAttribute("WorldReady") then
 	workspace:GetAttributeChangedSignal("WorldReady"):Wait()

@@ -23,6 +23,8 @@ local player = Players.LocalPlayer
 local Guide = {}
 
 local ARRIVED = 12
+-- quests done in a menu: point at the bottom-nav button instead of a place in the world
+local NAV_QUESTS = { equipped = "Pets" }
 local ARROW_COUNT = 6
 local ARROW_SPACING = 5
 local ARROW_SPEED = 7 -- studs per second the arrows flow forward
@@ -73,6 +75,10 @@ end
 
 -- where the quest for this stat happens (nil = no place to point at)
 local function questTarget(stat: string, data: any, here: Vector3, myZone: string): Vector3?
+	-- selling quests with an empty bag: go mining first
+	if (stat == "sells" or stat == "coinsSold") and data.backpack.count == 0 then
+		stat = "mined"
+	end
 	if stat == "mined" then
 		-- crystals only grow in the mining zones
 		return myZone == "Meadow" and zonePortal("Meadow", "Mines") or nil
@@ -101,8 +107,12 @@ local function questTarget(stat: string, data: any, here: Vector3, myZone: strin
 	elseif stat == "extractor" then
 		return plotSpot("Extractor")
 	elseif stat == "deliveries" then
+		-- the cargo while a delivery runs, otherwise the hub ring where the next one appears
 		local cargo = workspace:FindFirstChild("RiftCargo")
-		return cargo and cargo:IsA("BasePart") and cargo.Position or nil
+		if cargo and cargo:IsA("BasePart") then
+			return cargo.Position
+		end
+		return nearest("RiftCenter", here)
 	elseif stat == "expeditions" then
 		return nearest("MineShaft", here)
 	elseif stat == "zones" then
@@ -203,11 +213,22 @@ function Guide.start()
 		acc = 0
 		local data = State.data
 		target = nil
+		if Menus.isOpen() then
+			Hud.pointAtNav(nil)
+		end
 		if data and root and not Menus.isOpen() and workspace:GetAttribute("HeistCarrier") ~= player.UserId then
 			local m = Hud.currentMission(data)
+			Hud.pointAtNav(m and NAV_QUESTS[m.stat] or nil)
 			if m then
-				local myZone = player:GetAttribute("Zone") or zoneOf(root.Position)
+				-- by position: the Zone attribute is the economy zone (the Mines island counts as "Meadow")
+				local myZone = zoneOf(root.Position)
 				local goal = questTarget(m.stat, data, root.Position, myZone)
+				-- a full backpack beats any quest: lead to the nearest sell portal on this island
+				if data.backpack.count >= Stats.capacity(data) then
+					goal = nearest("SellPortal", root.Position, function(sp)
+						return zoneOf((sp :: BasePart).Position) == myZone
+					end) or goal
+				end
 				if goal then
 					local goalZone = zoneOf(goal)
 					if goalZone ~= myZone then
