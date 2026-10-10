@@ -48,7 +48,7 @@ local COLORS = {
 }
 
 -- shared UI state per menu (selected creature, tab...)
-local ui = { petTab = "Inventory", selected = nil :: string?, eggTab = "Shop" }
+local ui = { petTab = "Inventory", selected = nil :: string?, eggTab = "Shop", upgradeTab = "Upgrades" }
 
 local function clear(f: Instance)
 	for _, c in f:GetChildren() do
@@ -365,7 +365,42 @@ end
 -- UPGRADES --------------------------------------------------------------------------------------
 
 builders.Upgrades = function(root, data)
-	local s = scroll(root, UDim2.fromScale(1, 1), nil, Theme.list(Enum.FillDirection.Vertical, 8))
+	tabs(root, { "Upgrades", "Pickaxes" }, ui.upgradeTab or "Upgrades", function(n)
+		ui.upgradeTab = n
+		Menus.refresh()
+	end)
+	if ui.upgradeTab == "Pickaxes" then
+		local grid = new("UIGridLayout", { CellSize = UDim2.fromOffset(190, 250), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder })
+		local ps = scroll(root, UDim2.new(1, 0, 1, -48), UDim2.fromOffset(0, 48), grid)
+		for i, pk in Economy.Pickaxes do
+			local owned = data.pickaxes[pk.id]
+			local eq = (data.pickaxe or "Rift") == pk.id
+			local card = Theme.panel({ Size = UDim2.fromOffset(190, 250), Color = eq and Color3.fromRGB(226, 255, 220) or C.panel, Radius = 18, StrokeWidth = 3, LayoutOrder = i, Parent = ps })
+			-- 2D pick: handle + colored head drawn with frames
+			local art = new("Frame", { Size = UDim2.fromOffset(120, 100), Position = UDim2.new(0.5, 0, 0, 12), AnchorPoint = Vector2.new(0.5, 0), BackgroundTransparency = 1, Parent = card })
+			local handle = new("Frame", { Size = UDim2.fromOffset(12, 86), Position = UDim2.fromScale(0.5, 0.55), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 30, BackgroundColor3 = Color3.fromRGB(140, 95, 60), Parent = art })
+			Theme.corner(6).Parent = handle
+			Theme.stroke(2.5).Parent = handle
+			local head = new("Frame", { Size = UDim2.fromOffset(104, 22), Position = UDim2.fromScale(0.62, 0.2), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 30, BackgroundColor3 = pk.head, Parent = art })
+			Theme.corner(11).Parent = head
+			Theme.stroke(3).Parent = head
+			Theme.gradient(Theme.lighter(pk.head, 0.35), pk.head, 90).Parent = head
+			local gem = new("Frame", { Size = UDim2.fromOffset(18, 18), Position = UDim2.fromScale(0.62, 0.2), AnchorPoint = Vector2.new(0.5, 0.5), Rotation = 45, BackgroundColor3 = pk.glow, Parent = art })
+			Theme.corner(4).Parent = gem
+			Theme.stroke(2).Parent = gem
+			Theme.text({ Size = UDim2.new(1, -16, 0, 26), Position = UDim2.fromOffset(8, 118), Text = pk.name, TextColor3 = C.ink, MaxSize = 22, Parent = card })
+			Theme.text({ Size = UDim2.new(1, -16, 0, 40), Position = UDim2.fromOffset(8, 146), Text = string.format("x%.1f damage  -  +%d%% crit", pk.dmg, math.floor(pk.crit * 100 + 0.5)), TextColor3 = Color3.fromRGB(70, 120, 200), Font = Theme.FONT_BODY, MaxSize = 16, Parent = card })
+			local label = eq and "EQUIPPED" or (owned and "Equip" or Theme.fmt(pk.cost))
+			local b = Theme.button({ Size = UDim2.new(1, -20, 0, 46), Position = UDim2.new(0, 10, 1, -54), Color = eq and C.purple or (owned and C.blue or C.green), Text = label, TextSize = 20, Parent = card }, function()
+				if State.call("Pickaxe", owned and "equip" or "buy", pk.id) then
+					Sound.play("Upgrade")
+				end
+			end)
+			Theme.setButton(b, nil, nil, eq or (not owned and data.coins < pk.cost))
+		end
+		return
+	end
+	local s = scroll(root, UDim2.new(1, 0, 1, -48), UDim2.fromOffset(0, 48), Theme.list(Enum.FillDirection.Vertical, 8))
 	local catColor = { Mining = C.blue, Backpack = Color3.fromRGB(200, 140, 90), Movement = C.green, Creatures = C.orange, Island = C.pink }
 	for i, u in Economy.Upgrades do
 		local level = data.upgrades[u.id] or 0
