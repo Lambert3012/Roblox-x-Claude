@@ -15,6 +15,7 @@ local Missions: { Mission } = {
 	{ id = "m8", text = "Deliver a Rift Egg to your island", stat = "deliveries", target = 1, coins = 400, xp = 90 },
 	{ id = "m9", text = "Build a Crystal Extractor", stat = "extractor", target = 1, coins = 300, xp = 60 },
 	{ id = "m10", text = "Discover 5 different creatures", stat = "discovered", target = 5, coins = 800, xp = 150 },
+	{ id = "mx1", text = "Send creatures on a mine expedition", stat = "expeditions", target = 1, coins = 600, xp = 120 },
 	{ id = "m11", text = "Unlock the Crystal Caverns", stat = "zones", target = 2, coins = 1500, xp = 250 },
 	{ id = "m12", text = "Mine 500 crystals", stat = "mined", target = 500, coins = 3000, xp = 400 },
 	{ id = "m13", text = "Hatch a Crystal Egg", stat = "crystalEggs", target = 1, coins = 2500, xp = 400 },

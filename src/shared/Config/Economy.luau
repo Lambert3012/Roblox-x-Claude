@@ -248,15 +248,16 @@ Economy.Expedition = {
 		{ name = "Abyss Shaft", level = 10 },
 	},
 	DURATIONS = { 60, 300, 900 },
-	MULT = { 1, 6, 22 },
+	MULT = { 1, 5, 15 }, -- same coins per minute for every duration; longer runs win on egg chance + offline time
 	EGG_CHANCE = { 0.05, 0.25, 0.7 },
 	MAX_PETS = 3,
 	RANGE = 22,
 }
 
--- coins for an expedition (before the +-15% random roll); zone = best unlocked zone index
+-- coins for an expedition (before the +-15% random roll); zone = best unlocked zone index.
+-- Tuned to roughly 25-40% of active mining income per minute; zone factor follows crystal values (4 / 22 / 120).
 function Economy.expeditionCoins(power: number, dur: number, zone: number): number
-	return math.floor((40 + power * 2.2) * Economy.Expedition.MULT[dur] * ({ 1, 8, 60 })[zone])
+	return math.floor((25 + power) * Economy.Expedition.MULT[dur] * ({ 1, 5, 25 })[zone])
 end
 
 return Economy
