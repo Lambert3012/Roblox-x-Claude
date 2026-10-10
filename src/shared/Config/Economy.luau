@@ -240,4 +240,23 @@ Economy.Heist = {
 	RARE_CHANCE = 0.25,
 }
 
+-- Mine expeditions: idle creatures dig in one of three shafts at the Crystal Mines
+Economy.Expedition = {
+	SHAFTS = {
+		{ name = "Shallow Shaft", level = 1 },
+		{ name = "Deep Shaft", level = 5 },
+		{ name = "Abyss Shaft", level = 10 },
+	},
+	DURATIONS = { 60, 300, 900 },
+	MULT = { 1, 6, 22 },
+	EGG_CHANCE = { 0.05, 0.25, 0.7 },
+	MAX_PETS = 3,
+	RANGE = 22,
+}
+
+-- coins for an expedition (before the +-15% random roll); zone = best unlocked zone index
+function Economy.expeditionCoins(power: number, dur: number, zone: number): number
+	return math.floor((40 + power * 2.2) * Economy.Expedition.MULT[dur] * ({ 1, 8, 60 })[zone])
+end
+
 return Economy

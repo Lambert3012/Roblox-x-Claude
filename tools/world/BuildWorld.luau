@@ -992,11 +992,12 @@ local function buildMines(world: Instance)
 	task.wait()
 	local deco = Kit.folder("Deco", z)
 	-- mine entrances carved into the cliff, rails leading out of them
-	for _, deg in { -60, 0, 60 } do
+	for si, deg in { -60, 0, 60 } do
 		local a = math.rad(deg)
 		local p = G(c + Vector3.new(math.cos(a) * (R * 0.78), 0, math.sin(a) * (R * 0.78)))
 		local cf = CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z))
-		mineEntrance(deco, cf)
+		local ent = mineEntrance(deco, cf)
+		Kit.marker("MineShaft", cf * CFrame.new(0, 3, -3), ent, { "MineShaft" }, { Index = si })
 		local inner = G(c + Vector3.new(math.cos(a) * (R * 0.35), 0, math.sin(a) * (R * 0.35)))
 		rails(deco, p + (inner - p).Unit * 2, inner, rng)
 		mineCart(deco, CFrame.lookAt(inner, p) * CFrame.new(0, 0, -6), Color3.fromRGB(150, 255, 210))
@@ -1297,6 +1298,16 @@ local function buildVoid(world: Instance)
 		local a = math.rad(k * 36 + 10)
 		local p = G(top + Layout.dir(a) * rng:NextNumber(55, 66))
 		local h = rng:NextNumber(10, 18)
+		local vfo = Layout.ZONE_FEATURES.Void
+		local skip = false
+		for _, f in { vfo.Sell, vfo.Eggs, vfo.Portal, Layout.ZONE_SPAWN.Void } do
+			if (Vector3.new(f.X, 0, f.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude < 16 then
+				skip = true
+			end
+		end
+		if skip then
+			continue
+		end
 		Kit.part({ Size = Vector3.new(3, h, 3), CFrame = CFrame.new(p + Vector3.new(0, h / 2, 0)) * CFrame.Angles(0, a, rng:NextNumber(-0.06, 0.06)), Color = Color3.fromRGB(30, 22, 46), Material = Enum.Material.Slate, Parent = deco })
 		Kit.part({ Size = Vector3.new(3.1, 0.5, 3.1), CFrame = CFrame.new(p + Vector3.new(0, h * 0.7, 0)) * CFrame.Angles(0, a, 0), Color = Color3.fromRGB(200, 90, 255), Material = Enum.Material.Neon, CanCollide = false, Parent = deco })
 		local orb = Kit.part({ Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), CFrame = CFrame.new(p + Vector3.new(0, h + 2.5, 0)), Color = Color3.fromRGB(230, 150, 255), Material = Enum.Material.Neon, CanCollide = false, Parent = deco })
@@ -1307,6 +1318,114 @@ local function buildVoid(world: Instance)
 		l.Brightness = 1.6
 		l.Parent = orb
 	end
+	-- Void overhaul: keep stations clear, then purple crystal fields, shadow trees, a central spire,
+	-- glowing mushrooms and a starry nebula overhead
+	local vf = Layout.ZONE_FEATURES.Void
+	local function nearVoidStation(q: Vector3): boolean
+		for _, f in { vf.Sell, vf.Eggs, vf.Portal, Layout.ZONE_SPAWN.Void } do
+			if (Vector3.new(f.X, 0, f.Z) - Vector3.new(q.X, 0, q.Z)).Magnitude < 20 then
+				return true
+			end
+		end
+		return false
+	end
+	local voidHues = { Color3.fromRGB(170, 80, 255), Color3.fromRGB(255, 90, 210), Color3.fromRGB(110, 90, 255) }
+	for k, p in ringPositions(top, 40, 68, 16, 9, rng, nearVoidStation) do
+		p = G(p)
+		local cm = Decor.riftModel(k % 3 == 0 and "CrystalBig" or "CrystalSmall")
+		if cm then
+			local col = voidHues[k % 3 + 1]
+			cm:PivotTo(CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+			cm:ScaleTo(rng:NextNumber(1.2, 2.4))
+			for _, d in cm:GetDescendants() do
+				if d:IsA("MeshPart") then
+					local t = d:GetAttribute("Tag")
+					if t == "Crystal" then
+						d.Color = col
+						d.Material = Enum.Material.Glass
+					elseif t == "Core" then
+						d.Color = col:Lerp(Color3.new(1, 1, 1), 0.4)
+						d.Material = Enum.Material.Neon
+					elseif t == "Rock" then
+						d.Color = Color3.fromRGB(40, 30, 60)
+					end
+				end
+			end
+			cm.Parent = deco
+		end
+		if k % 4 == 0 then
+			task.wait()
+		end
+	end
+	for k = 1, 14 do
+		local p = top + Layout.dir(rng:NextNumber(0, 6.28)) * rng:NextNumber(50, 68)
+		if not nearVoidStation(p) then
+			local tm = Kit.tree(deco, G(p) - Vector3.new(0, 0.5, 0), rng:NextNumber(1, 1.4), LEAF_MEADOW, rng)
+			for _, d in tm:GetDescendants() do
+				if d:IsA("BasePart") then
+					local t = d:GetAttribute("Tag")
+					if t == "Leaf" then
+						d.Color = Color3.fromRGB(70, 30, 110)
+					elseif t == "Leaf2" then
+						d.Color = Color3.fromRGB(200, 90, 255)
+						d.Material = Enum.Material.Neon
+						d.Transparency = 0.4
+					elseif t == "Bark" then
+						d.Color = Color3.fromRGB(30, 22, 40)
+					end
+				end
+			end
+		end
+	end
+	for k = 1, 20 do
+		local p = G(top + Layout.dir(rng:NextNumber(0, 6.28)) * rng:NextNumber(20, 66))
+		if not nearVoidStation(p) then
+			Decor.mushroom(deco, p, rng:NextNumber(1, 2), rng, true)
+		end
+	end
+	-- central void spire: stacked obelisks with floating rings
+	local spireBase = G(top)
+	for k = 0, 2 do
+		local ob = Decor.riftModel("Obelisk")
+		if ob then
+			ob:ScaleTo(1.6 - k * 0.35)
+			ob:PivotTo(CFrame.new(spireBase + Vector3.new(0, k * 14, 0)) * CFrame.Angles(0, k * 0.6, 0))
+			for _, d in ob:GetDescendants() do
+				if d:IsA("MeshPart") then
+					local t = d:GetAttribute("Tag")
+					if t == "Horn" then
+						d.Color = Color3.fromRGB(34, 24, 54)
+					elseif t == "Gold" then
+						d.Color = Color3.fromRGB(200, 100, 255)
+						d.Material = Enum.Material.Neon
+					end
+				end
+			end
+			ob.Parent = deco
+		end
+		local ring = Kit.part({ Name = "SpireRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 18 - k * 4, 18 - k * 4), CFrame = CFrame.new(spireBase + Vector3.new(0, 8 + k * 14, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(210, 110, 255), Material = Enum.Material.Neon, Transparency = 0.5, CanCollide = false, CanQuery = false, Parent = deco })
+		ring:AddTag("Spin")
+		ring:SetAttribute("SpinAxis", "X")
+		ring:SetAttribute("SpinSpeed", 0.4 + k * 0.3)
+	end
+	Decor.clearGrass(spireBase, 10)
+	-- starry nebula: sparkles drifting high above the summit
+	local nebula = Kit.part({ Name = "Nebula", Size = Vector3.new(260, 40, 260), CFrame = CFrame.new(top + Vector3.new(0, 70, 0)), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = deco })
+	local ne = Instance.new("ParticleEmitter")
+	ne.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	ne.Color = ColorSequence.new(Color3.fromRGB(255, 220, 255), Color3.fromRGB(160, 120, 255))
+	ne.LightEmission = 1
+	ne.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 1.2), NumberSequenceKeypoint.new(1, 0) })
+	ne.Lifetime = NumberRange.new(5, 9)
+	ne.Rate = 30
+	ne.Speed = NumberRange.new(0.2, 0.8)
+	ne.SpreadAngle = Vector2.new(180, 180)
+	ne.Shape = Enum.ParticleEmitterShape.Box
+	ne.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	ne.Parent = nebula
+	Decor.motes(deco, top + Vector3.new(0, 8, 0), Vector3.new(140, 14, 140), Color3.fromRGB(220, 130, 255), 20)
+	Decor.underside(deco, c, Layout.VOID_R, rng, Color3.fromRGB(200, 90, 255))
+	task.wait()
 	local feats = Layout.ZONE_FEATURES.Void
 	local function faceIn(p: Vector3): CFrame
 		return CFrame.lookAt(p, Vector3.new(top.X, p.Y, top.Z))

@@ -35,6 +35,7 @@ function Schema.default(): any
 		stats = {},
 		settings = { sfx = true, music = true },
 		pickaxe = "Rift",
+		expeditions = {},
 		pickaxes = { Rift = true },
 	}
 end
@@ -168,6 +169,19 @@ function Schema.migrate(raw: any): any
 	end
 	if typeof(raw.pickaxe) == "string" and d.pickaxes[raw.pickaxe] then
 		d.pickaxe = raw.pickaxe
+	end
+	for key, e in map(raw.expeditions) do
+		if (key == "1" or key == "2" or key == "3") and typeof(e) == "table" and typeof(e.endsAt) == "number" then
+			local pets = {}
+			for _, uid in map(e.pets) do
+				if d.pets[uid] and #pets < 3 then
+					table.insert(pets, uid)
+				end
+			end
+			if #pets > 0 then
+				d.expeditions[key] = { pets = pets, dur = math.clamp(math.floor(num(e.dur, 1, 1, 3)), 1, 3), endsAt = e.endsAt }
+			end
+		end
 	end
 	local s = map(raw.settings)
 	d.settings.sfx = s.sfx ~= false

@@ -97,10 +97,24 @@ function WorldFx.start()
 	for _, m in CollectionService:GetTagged("DriftCloud") do
 		table.insert(drifters, { model = m :: Model, base = (m :: Model):GetPivot(), speed = 2 + math.random() * 3, phase = math.random() * 600 })
 	end
+	-- trees lean gently with the wind (each with its own phase)
+	local swayers: { { model: Model, base: CFrame, phase: number, amp: number } } = {}
+	for _, m in CollectionService:GetTagged("Sway") do
+		if m:IsA("Model") then
+			table.insert(swayers, { model = m, base = m:GetPivot(), phase = math.random() * 6, amp = math.rad(1.2 + math.random() * 1.3) })
+		end
+	end
 	local wind = Vector3.new(1, 0, 0.55).Unit
 	local acc = 0
 	RunService.RenderStepped:Connect(function(dt)
 		local tt = os.clock()
+		local camPos2 = workspace.CurrentCamera.CFrame.Position
+		for _, sw in swayers do
+			if (sw.base.Position - camPos2).Magnitude < 180 then
+				local a = math.sin(tt * 1.3 + sw.phase) * sw.amp + math.sin(tt * 3.1 + sw.phase) * sw.amp * 0.3
+				sw.model:PivotTo(sw.base * CFrame.Angles(a * 0.55, 0, a))
+			end
+		end
 		for _, d in drifters do
 			local travel = ((tt + d.phase) * d.speed) % 1200 - 600
 			d.model:PivotTo(d.base + wind * travel + Vector3.new(0, math.sin(tt * 0.2 + d.phase) * 2, 0))

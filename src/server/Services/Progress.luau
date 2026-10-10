@@ -66,6 +66,22 @@ local function resolve(player: Player, data: any)
 		return
 	end
 	player:SetAttribute("Level", data.level)
+	-- player list stats (visible to everyone on the server)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		ls = Instance.new("Folder")
+		ls.Name = "leaderstats"
+		for _, n in { "Coins", "Mined", "Level" } do
+			local v = Instance.new("IntValue")
+			v.Name = n
+			v.Parent = ls
+		end
+		ls.Parent = player
+	end
+	;(ls :: any).Coins.Value = math.min(data.coins, 2 ^ 52)
+	;(ls :: any).Mined.Value = data.stats.mined or 0
+	;(ls :: any).Level.Value = data.level
+	player:SetAttribute("Mined", data.stats.mined or 0)
 	resolving[player] = false
 end
 

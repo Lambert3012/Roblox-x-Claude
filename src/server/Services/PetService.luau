@@ -176,8 +176,16 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 	return PlayerData.mutate(player, function(data)
 		if action == "equipBest" then
 			local list = {}
+			local away = {}
+			for _, e in data.expeditions do
+				for _, u in e.pets do
+					away[u] = true
+				end
+			end
 			for id, pet in data.pets do
-				table.insert(list, { uid = id, power = Creatures.power(pet.id, pet.golden) })
+				if not away[id] then
+					table.insert(list, { uid = id, power = Creatures.power(pet.id, pet.golden) })
+				end
 			end
 			table.sort(list, function(a, b)
 				return a.power > b.power
@@ -197,12 +205,29 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 			if not sel or sel.golden then
 				return false, "Pick a normal creature to fuse"
 			end
+			-- creatures away on an expedition can't be fused
+			local away = {}
+			for _, e in data.expeditions do
+				for _, u in e.pets do
+					away[u] = true
+				end
+			end
+			if away[uid] then
+				return false, "This creature is away on an expedition"
+			end
 			local same = {}
 			if uid then
 				table.insert(same, uid)
 			end
 			for id, pet in data.pets do
-				if id ~= uid and pet.id == sel.id and not pet.golden and not table.find(data.displays, id) and #same < Economy.FUSE_COUNT then
+				if
+					id ~= uid
+					and not away[id]
+					and pet.id == sel.id
+					and not pet.golden
+					and not table.find(data.displays, id)
+					and #same < Economy.FUSE_COUNT
+				then
 					table.insert(same, id)
 				end
 			end
@@ -231,6 +256,11 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 			return false, "Unknown creature"
 		end
 		local idx = table.find(data.equipped, uid)
+		for _, e in data.expeditions do
+			if table.find(e.pets, uid) and (action == "equip" or action == "release") then
+				return false, "This creature is away on an expedition"
+			end
+		end
 		if action == "equip" then
 			if idx then
 				return false, "Already equipped"

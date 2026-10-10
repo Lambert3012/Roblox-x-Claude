@@ -35,6 +35,7 @@ local TITLES = {
 	Rebirth = "Rebirth",
 	Settings = "Settings",
 	Zone = "Unlock Zone",
+	Expedition = "Expeditions",
 }
 local COLORS = {
 	Pets = C.orange,
@@ -45,6 +46,7 @@ local COLORS = {
 	Rebirth = C.purple,
 	Settings = C.grey,
 	Zone = C.blue,
+	Expedition = Color3.fromRGB(70, 170, 150),
 }
 
 -- shared UI state per menu (selected creature, tab...)
@@ -138,6 +140,12 @@ builders.Pets = function(root, data, args)
 	end
 
 	-- inventory grid (left) + detail panel (right)
+	local away = {}
+	for _, ex in data.expeditions do
+		for _, u in ex.pets do
+			away[u] = true
+		end
+	end
 	local list = {}
 	for uid, pet in data.pets do
 		table.insert(list, { uid = uid, id = pet.id, golden = pet.golden, power = Creatures.power(pet.id, pet.golden), eq = table.find(data.equipped, uid) ~= nil })
@@ -177,6 +185,12 @@ builders.Pets = function(root, data, args)
 			new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tag })
 			Theme.stroke(2).Parent = tag
 			Theme.text({ Size = UDim2.fromScale(1, 1), Text = "E", Stroke = 1.5, MaxSize = 18, Parent = tag })
+		end
+		if away[e.uid] then
+			local tag = new("Frame", { Size = UDim2.new(1, -10, 0, 22), Position = UDim2.fromOffset(5, 48), BackgroundColor3 = Color3.fromRGB(70, 170, 150), Parent = card })
+			Theme.corner(8).Parent = tag
+			Theme.stroke(2).Parent = tag
+			Theme.text({ Size = UDim2.new(1, -6, 1, -2), Position = UDim2.fromOffset(3, 1), Text = "DIGGING", Stroke = 1.5, MaxSize = 14, Parent = tag })
 		end
 		card.Activated:Connect(function()
 			ui.selected = e.uid
@@ -645,6 +659,133 @@ builders.Rebirth = function(root, data)
 			State.call("Rebirth", "perk", p.id)
 		end)
 		Theme.setButton(b, nil, nil, rank >= p.max or data.rebirthPoints < p.cost)
+	end
+end
+
+-- EXPEDITIONS -----------------------------------------------------------------------------------
+
+local function clock(s: number): string
+	s = math.max(0, math.ceil(s))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+builders.Expedition = function(root, data, args)
+	local XP = Economy.Expedition
+	local here = args and args.shaft
+	-- the team a new expedition would take: strongest idle (not equipped, not away) creatures
+	local away = {}
+	for _, ex in data.expeditions do
+		for _, u in ex.pets do
+			away[u] = true
+		end
+	end
+	local idle = {}
+	for uid, pet in data.pets do
+		if not table.find(data.equipped, uid) and not away[uid] then
+			table.insert(idle, { uid = uid, id = pet.id, golden = pet.golden, power = Creatures.power(pet.id, pet.golden) })
+		end
+	end
+	table.sort(idle, function(a, b)
+		return a.power > b.power
+	end)
+	local team, teamPower = {}, 0
+	for i = 1, math.min(XP.MAX_PETS, #idle) do
+		table.insert(team, idle[i])
+		teamPower += idle[i].power
+	end
+	local zone = Stats.bestZone(data)
+	local live: { () -> () } = {}
+
+	Theme.text({ Size = UDim2.new(1, 0, 0, 24), Text = "Idle creatures dig for coins and eggs - even while you're offline!", TextColor3 = C.ink, Font = Theme.FONT_BODY, MaxSize = 18, Parent = root })
+	local row = new("Frame", { Size = UDim2.new(1, 0, 1, -32), Position = UDim2.fromOffset(0, 32), BackgroundTransparency = 1, Parent = root })
+	Theme.list(Enum.FillDirection.Horizontal, 12).Parent = row
+	for i, shaft in XP.SHAFTS do
+		local e = data.expeditions[tostring(i)]
+		local locked = data.level < shaft.level
+		local isHere = here == i
+		local card = Theme.panel({ Size = UDim2.new(1 / 3, -8, 1, 0), Color = isHere and Color3.fromRGB(226, 250, 240) or C.panel, Radius = 16, StrokeWidth = isHere and 4 or 3, LayoutOrder = i, Parent = row })
+		Theme.text({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 8), Text = shaft.name, TextColor3 = C.ink, MaxSize = 24, Parent = card })
+		Theme.text({ Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromOffset(8, 38), Text = isHere and "YOU ARE HERE" or `Level {shaft.level}+`, TextColor3 = isHere and Color3.fromRGB(40, 150, 110) or C.grey, MaxSize = 16, Parent = card })
+		local icons = new("Frame", { Size = UDim2.new(1, -16, 0, 74), Position = UDim2.fromOffset(8, 64), BackgroundTransparency = 1, Parent = card })
+		Theme.list(Enum.FillDirection.Horizontal, 4, Enum.HorizontalAlignment.Center).Parent = icons
+		local function petIcons(list: { any })
+			for k, p in list do
+				local slot = new("Frame", { Size = UDim2.fromOffset(70, 70), BackgroundColor3 = p.golden and Color3.fromRGB(255, 226, 130) or C.panel2, LayoutOrder = k, Parent = icons })
+				Theme.corner(12).Parent = slot
+				Theme.stroke(2, Creatures.RARITY_COLOR[Creatures.ById[p.id].rarity]).Parent = slot
+				Theme.creatureIcon(p.id, UDim2.new(1, -6, 1, -6), slot).Position = UDim2.fromOffset(3, 3)
+			end
+		end
+		local bodyY = 146
+		if locked then
+			Theme.icon("lock", UDim2.fromOffset(64, 64), icons)
+			Theme.text({ Size = UDim2.new(1, -16, 0, 60), Position = UDim2.fromOffset(8, bodyY), Text = `Reach level {shaft.level} to open this shaft`, TextColor3 = C.grey, Font = Theme.FONT_BODY, TextWrapped = true, MaxSize = 18, Parent = card })
+		elseif e then
+			local list = {}
+			for _, uid in e.pets do
+				local pet = data.pets[uid]
+				if pet then
+					table.insert(list, { id = pet.id, golden = pet.golden })
+				end
+			end
+			petIcons(list)
+			local total = XP.DURATIONS[e.dur]
+			local status = Theme.text({ Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, bodyY), Text = "", TextColor3 = C.ink, MaxSize = 26, Parent = card })
+			local bar = new("Frame", { Size = UDim2.new(1, -24, 0, 18), Position = UDim2.fromOffset(12, bodyY + 38), BackgroundColor3 = Color3.fromRGB(60, 50, 80), Parent = card })
+			Theme.corner(9).Parent = bar
+			Theme.stroke(2).Parent = bar
+			local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(80, 220, 170), Parent = bar })
+			Theme.corner(9).Parent = fill
+			local claim = Theme.button({ Size = UDim2.new(1, -20, 0, 50), Position = UDim2.new(0, 10, 1, -60), Color = C.green, Text = "Claim Loot!", Parent = card }, function()
+				if State.call("Expedition", "claim", i) then
+					Sound.play("Deliver")
+				end
+			end)
+			local wasReady: boolean? = nil
+			table.insert(live, function()
+				local left = e.endsAt - workspace:GetServerTimeNow()
+				local ready = left <= 0
+				fill.Size = UDim2.fromScale(math.clamp(1 - left / total, 0, 1), 1)
+				status.Text = ready and "Back with loot!" or `Digging... {clock(left)}`
+				if ready ~= wasReady then
+					wasReady = ready
+					Theme.setButton(claim, ready and "Claim Loot!" or "Digging...", ready and C.green or C.grey, not ready or not isHere)
+				end
+			end)
+			if not isHere then
+				Theme.text({ Size = UDim2.new(1, -16, 0, 40), Position = UDim2.new(0, 8, 1, -104), Text = "Walk to this shaft to claim", TextColor3 = C.grey, Font = Theme.FONT_BODY, TextWrapped = true, MaxSize = 15, Parent = card })
+			end
+		else
+			petIcons(team)
+			if #team == 0 then
+				Theme.text({ Size = UDim2.fromScale(1, 1), Text = "No idle creatures", TextColor3 = C.grey, MaxSize = 18, Parent = icons })
+			end
+			Theme.text({ Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, bodyY - 6), Text = #team > 0 and `Team power {Theme.fmt(teamPower)}` or "Unequip or hatch creatures", TextColor3 = Color3.fromRGB(70, 120, 200), Font = Theme.FONT_BODY, MaxSize = 16, Parent = card })
+			for d, secs in XP.DURATIONS do
+				local coins = Economy.expeditionCoins(teamPower, d, zone)
+				local egg = math.floor(XP.EGG_CHANCE[d] * 100 + 0.5)
+				local b = Theme.button({ Size = UDim2.new(1, -20, 0, 62), Position = UDim2.new(0, 10, 0, bodyY + 22 + (d - 1) * 70), Color = ({ C.blue, C.purple, C.orange })[d], Text = `{secs // 60} min  ·  ~{Theme.fmt(coins)}\n{egg}% egg chance`, TextSize = 17, Parent = card }, function()
+					if State.call("Expedition", "start", i, d) then
+						Sound.play("Unlock")
+					end
+				end)
+				Theme.setButton(b, nil, nil, not isHere or #team == 0)
+			end
+			if not isHere then
+				Theme.text({ Size = UDim2.new(1, -16, 0, 20), Position = UDim2.new(0, 8, 1, -24), Text = "Walk to this shaft to send", TextColor3 = C.grey, Font = Theme.FONT_BODY, MaxSize = 14, Parent = card })
+			end
+		end
+	end
+	-- live timers and progress bars
+	if #live > 0 then
+		task.spawn(function()
+			while row.Parent do
+				for _, f in live do
+					f()
+				end
+				task.wait(0.25)
+			end
+		end)
 	end
 end
 

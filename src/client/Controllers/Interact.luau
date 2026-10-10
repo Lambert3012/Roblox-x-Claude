@@ -100,6 +100,26 @@ local function onPrompt(pp: ProximityPrompt)
 		Menus.open("Pets", { displaySlot = pp:GetAttribute("Slot") })
 	elseif action == "Heist" then
 		State.call("Heist", "interact")
+	elseif action == "Shaft" then
+		local i = pp:GetAttribute("Shaft") :: number
+		local e = data.expeditions[tostring(i)]
+		if e and workspace:GetServerTimeNow() >= e.endsAt then
+			State.call("Expedition", "claim", i)
+		else
+			Menus.open("Expedition", { shaft = i })
+		end
+	end
+end
+
+-- shaft prompts follow the expedition state (ready is time based, so this runs on the 4 Hz tick)
+local function updateShaftPrompts(data: any)
+	local now = workspace:GetServerTimeNow()
+	for _, m in CollectionService:GetTagged("MineShaft") do
+		local pp = m:FindFirstChildOfClass("ProximityPrompt")
+		if pp then
+			local e = data.expeditions[tostring(m:GetAttribute("Index"))]
+			pp.ActionText = not e and "Send Creatures" or (now >= e.endsAt and "Claim Loot!" or "Check")
+		end
 	end
 end
 
@@ -121,6 +141,12 @@ local function setupStations()
 		local pp = makePrompt(m :: BasePart, "Portal", "Travel", zoneName(target))
 		pp:SetAttribute("Target", target)
 		pp.MaxActivationDistance = 18
+	end
+	for _, m in CollectionService:GetTagged("MineShaft") do
+		local i = m:GetAttribute("Index") :: number
+		local pp = makePrompt(m :: BasePart, "Shaft", "Send Creatures", Economy.Expedition.SHAFTS[i].name)
+		pp:SetAttribute("Shaft", i)
+		pp.MaxActivationDistance = 16
 	end
 end
 
@@ -168,6 +194,7 @@ function Interact.start()
 		if not data or not root then
 			return
 		end
+		updateShaftPrompts(data)
 		if data.backpack.count > 0 and os.clock() - lastSell > 1.2 then
 			for _, p in sellSpots do
 				if (root.Position - p).Magnitude < 7 then

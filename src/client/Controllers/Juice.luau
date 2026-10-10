@@ -218,6 +218,13 @@ function Juice.start()
 		Hud.flyCoins(12)
 		Sound.play("Deliver")
 	end)
+	State.onFx("ExpeditionReturn", function(p)
+		local Economy = require(ReplicatedStorage.Shared.Config.Economy) :: any
+		local name = Economy.Expedition.SHAFTS[p.shaft].name
+		Hud.banner("EXPEDITION BACK!", `{name}: +{Theme.fmt(p.coins)} coins` .. (p.egg and `  +1 {p.egg} Egg` or ""), Color3.fromRGB(70, 170, 150), p.egg and "egg" or "coin")
+		Hud.flyCoins(10)
+		Sound.play("Deliver")
+	end)
 	State.onFx("TitanDown", function(p)
 		local cam = workspace.CurrentCamera
 		task.spawn(function()
