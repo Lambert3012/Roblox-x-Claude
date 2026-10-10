@@ -12,7 +12,7 @@ local Theme = require(script.Parent.Parent.UI.Theme)
 local WorldFx = {}
 
 type Spinner = { part: BasePart, base: CFrame, axis: string, speed: number }
-type ModelSpinner = { model: Model, base: CFrame, speed: number }
+type ModelSpinner = { model: Model, base: CFrame, speed: number, axis: string }
 type Bobber = { part: BasePart, base: CFrame, phase: number }
 
 local spinners: { Spinner } = {}
@@ -33,7 +33,7 @@ local function addModelSpin(m: Instance)
 		return
 	end
 	known[m] = true
-	table.insert(modelSpinners, { model = m, base = m:GetPivot(), speed = m:GetAttribute("SpinSpeed") or 0.3 })
+	table.insert(modelSpinners, { model = m, base = m:GetPivot(), speed = m:GetAttribute("SpinSpeed") or 0.3, axis = m:GetAttribute("SpinAxis") or "Z" })
 end
 
 local function scanBob(root: Instance)
@@ -122,7 +122,9 @@ function WorldFx.start()
 		end
 		for _, s in modelSpinners do
 			if s.model.Parent then
-				s.model:PivotTo(s.base * CFrame.Angles(0, 0, t * s.speed))
+				local ang = t * s.speed
+				local rot = s.axis == "X" and CFrame.Angles(ang, 0, 0) or (s.axis == "Y" and CFrame.Angles(0, ang, 0) or CFrame.Angles(0, 0, ang))
+				s.model:PivotTo(s.base * rot)
 			end
 		end
 		for i = #bobbers, 1, -1 do

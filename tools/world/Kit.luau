@@ -401,7 +401,8 @@ end
 function Kit.label(parent: BasePart, text: string, size: Vector2, offset: Vector3, color: Color3, maxDist: number?)
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "Label"
-	bb.Size = UDim2.fromScale(size.X, size.Y)
+	-- constant on-screen size (pixels) so labels never fill the screen up close
+	bb.Size = UDim2.fromOffset(math.clamp(size.X * 14, 90, 300), math.clamp(size.Y * 14, 22, 70))
 	bb.StudsOffsetWorldSpace = offset
 	bb.AlwaysOnTop = false
 	bb.LightInfluence = 0

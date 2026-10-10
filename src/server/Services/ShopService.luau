@@ -147,6 +147,69 @@ function ShopService.building(player: Player, action: any, id: any): (boolean, s
 	end)
 end
 
+-- Pickaxes: buy once, equip any owned one.
+function ShopService.pickaxe(player: Player, action: any, id: any): (boolean, string)
+	if typeof(id) ~= "string" or not Economy.PickaxeById[id] then
+		return false, "Unknown pickaxe"
+	end
+	if not Guard.rate(player, "pickaxe", 0.3) then
+		return false, "Too fast"
+	end
+	return PlayerData.mutate(player, function(data)
+		local def = Economy.PickaxeById[id]
+		if action == "buy" then
+			if data.pickaxes[id] then
+				return false, "You already own it"
+			end
+			if data.coins < def.cost then
+				return false, "Not enough coins"
+			end
+			data.coins -= def.cost
+			data.pickaxes[id] = true
+			data.pickaxe = id
+			Progress.addXp(data, 40)
+			PlayerData.fx(player, "PickaxeBought", { id = id, name = def.name })
+			return true, "ok"
+		elseif action == "equip" then
+			if not data.pickaxes[id] then
+				return false, "Buy it first"
+			end
+			data.pickaxe = id
+			return true, "ok"
+		end
+		return false, "Invalid"
+	end)
+end
+
+-- Recolors the visible pick to match the equipped pickaxe.
+local function paintPick(player: Player, data: any)
+	if player:GetAttribute("Pickaxe") == data.pickaxe then
+		return
+	end
+	player:SetAttribute("Pickaxe", data.pickaxe)
+	local def = Economy.PickaxeById[data.pickaxe] or Economy.Pickaxes[1]
+	for _, container in { player.Character, player:FindFirstChild("Backpack") } do
+		local tool = container and container:FindFirstChild("Rift Pick")
+		if tool then
+			for _, p in tool:GetDescendants() do
+				if p:IsA("BasePart") then
+					local tag = p:GetAttribute("Tag")
+					if tag == "Crystal" then
+						p.Color = def.head
+						if def.id == "Rainbow" then
+							p:AddTag("RainbowPart")
+						end
+					elseif tag == "Gem" then
+						p.Color = def.glow
+						p.Material = Enum.Material.Neon
+					end
+				end
+			end
+		end
+	end
+end
+ShopService.paintPick = paintPick
+
 -- Extractor ticks once a minute for every loaded player (no per-player loops).
 local function extractorTick(player: Player)
 	PlayerData.mutate(player, function(data)
@@ -171,6 +234,19 @@ function ShopService.start()
 	Remotes.get("BuyUpgrade").OnServerInvoke = ShopService.buyUpgrade
 	Remotes.get("UnlockZone").OnServerInvoke = ShopService.unlockZone
 	Remotes.get("Building").OnServerInvoke = ShopService.building
+	Remotes.get("Pickaxe").OnServerInvoke = ShopService.pickaxe
+	PlayerData.onCommit(paintPick)
+	PlayerData.onLoaded(paintPick)
+	game:GetService("Players").PlayerAdded:Connect(function(player)
+		player.CharacterAdded:Connect(function()
+			task.wait(1.5)
+			player:SetAttribute("Pickaxe", nil)
+			local data = PlayerData.get(player)
+			if data then
+				paintPick(player, data)
+			end
+		end)
+	end)
 	task.spawn(function()
 		while true do
 			task.wait(60)

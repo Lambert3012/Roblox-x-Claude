@@ -140,7 +140,7 @@ builders.Pets = function(root, data, args)
 	-- inventory grid (left) + detail panel (right)
 	local list = {}
 	for uid, pet in data.pets do
-		table.insert(list, { uid = uid, id = pet.id, power = Creatures.power(pet.id), eq = table.find(data.equipped, uid) ~= nil })
+		table.insert(list, { uid = uid, id = pet.id, golden = pet.golden, power = Creatures.power(pet.id, pet.golden), eq = table.find(data.equipped, uid) ~= nil })
 	end
 	table.sort(list, function(a, b)
 		if a.eq ~= b.eq then
@@ -167,6 +167,10 @@ builders.Pets = function(root, data, args)
 		Theme.corner(12).Parent = card
 		Theme.stroke(sel and 4 or 3, sel and C.orange or Creatures.RARITY_COLOR[def.rarity]).Parent = card
 		Theme.creatureIcon(e.id, UDim2.new(1, -6, 0, 72), card).Position = UDim2.fromOffset(3, 3)
+		if e.golden then
+			card.BackgroundColor3 = Color3.fromRGB(255, 226, 130)
+			Theme.icon("star", UDim2.fromOffset(28, 28), card, { Position = UDim2.new(1, -2, 0, -6), AnchorPoint = Vector2.new(1, 0), ZIndex = 4 })
+		end
 		Theme.text({ Size = UDim2.new(1, -6, 0, 20), Position = UDim2.fromOffset(3, 78), Text = def.name, TextColor3 = C.ink, MaxSize = 16, Parent = card })
 		if e.eq then
 			local tag = new("Frame", { Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(-6, -6), BackgroundColor3 = C.green, Parent = card })
@@ -208,10 +212,24 @@ builders.Pets = function(root, data, args)
 	local def = Creatures.ById[sel.id]
 	local uid = ui.selected :: string
 	Theme.creatureIcon(def.id, UDim2.new(1, -20, 0, 130), detail).Position = UDim2.fromOffset(10, 6)
-	Theme.text({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 136), Text = def.name, TextColor3 = C.ink, MaxSize = 28, Parent = detail })
+	Theme.text({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 136), Text = (sel.golden and "Golden " or "") .. def.name, TextColor3 = sel.golden and Color3.fromRGB(214, 140, 0) or C.ink, MaxSize = 28, Parent = detail })
 	rarityTag(detail, def.rarity, UDim2.new(0.5, -55, 0, 168), UDim2.fromOffset(110, 24))
 	Theme.text({ Size = UDim2.new(1, -20, 0, 50), Position = UDim2.fromOffset(10, 196), Text = bonusText(def.bonuses), TextColor3 = Color3.fromRGB(50, 140, 70), Font = Theme.FONT_BODY, MaxSize = 18, Parent = detail })
 	local eq = table.find(data.equipped, uid) ~= nil
+	if not sel.golden then
+		local same = 0
+		for _, pet in data.pets do
+			if pet.id == sel.id and not pet.golden then
+				same += 1
+			end
+		end
+		local fuse = Theme.button({ Size = UDim2.new(1, -20, 0, 42), Position = UDim2.new(0, 10, 1, displaySlot and -146 or -98), Color = Color3.fromRGB(240, 170, 40), Text = `Make Golden ({math.min(same, Economy.FUSE_COUNT)}/{Economy.FUSE_COUNT})`, TextSize = 18, Parent = detail }, function()
+			if State.call("PetAction", "fuse", uid) then
+				Sound.play("Reveal")
+			end
+		end)
+		Theme.setButton(fuse, nil, nil, same < Economy.FUSE_COUNT)
+	end
 	if displaySlot then
 		Theme.button({ Size = UDim2.new(1, -20, 0, 42), Position = UDim2.new(0, 10, 1, -98), Color = C.pink, Text = `Place on Stand {displaySlot}`, TextSize = 20, Parent = detail }, function()
 			if State.call("SetDisplay", displaySlot, uid) then
@@ -476,23 +494,65 @@ builders.Zone = function(root, data, args)
 		return
 	end
 	local prevOpen = idx == 1 or data.zones[Economy.Zones[idx - 1].id]
-	Theme.text({ Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 20), Text = z.name, TextColor3 = C.ink, MaxSize = 44, Parent = root })
-	local lines = {
-		(data.level >= z.level and "[OK]" or "[  ]") .. ` Level {z.level}  (you: {data.level})`,
-		(data.coins >= z.cost and "[OK]" or "[  ]") .. ` {Theme.fmt(z.cost)} coins  (you: {Theme.fmt(data.coins)})`,
-	}
-	if not prevOpen then
-		table.insert(lines, `[  ] Unlock {Economy.Zones[idx - 1].name} first`)
+	-- left: painted zone art in a framed card with a lock badge
+	local art = new("ImageLabel", { Size = UDim2.new(0.42, 0, 1, -8), Position = UDim2.fromOffset(0, 4), BackgroundColor3 = Color3.fromRGB(30, 24, 60), Image = Theme.Icons["zone_" .. z.id] or "", ScaleType = Enum.ScaleType.Crop, Parent = root })
+	Theme.corner(18).Parent = art
+	Theme.stroke(4).Parent = art
+	local grad = new("Frame", { Size = UDim2.fromScale(1, 0.32), Position = UDim2.fromScale(0, 0.68), BackgroundColor3 = Color3.fromRGB(16, 10, 36), BorderSizePixel = 0, Parent = art })
+	Theme.corner(18).Parent = grad
+	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.1) }), Parent = grad })
+	Theme.text({ Size = UDim2.new(1, -24, 0.12, 0), Position = UDim2.new(0, 12, 0.84, 0), Text = string.upper(z.name), Stroke = 3, MaxSize = 34, ZIndex = 3, Parent = art })
+	local lock = Theme.icon("lock", UDim2.fromOffset(96, 96), art, { Position = UDim2.fromScale(0.5, 0.42), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 3 })
+	lock.Visible = not data.zones[z.id]
+	task.spawn(function()
+		local t0 = os.clock()
+		while lock.Parent do
+			lock.Rotation = math.sin((os.clock() - t0) * 3) * 6
+			task.wait()
+		end
+	end)
+	-- right: requirement cards with icon, label and progress
+	local list = new("Frame", { Size = UDim2.new(0.56, 0, 1, -110), Position = UDim2.new(0.44, 0, 0, 4), BackgroundTransparency = 1, Parent = root })
+	Theme.list(Enum.FillDirection.Vertical, 10).Parent = list
+	Theme.text({ Size = UDim2.new(1, 0, 0, 34), Text = "Requirements", TextColor3 = C.ink, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 30, LayoutOrder = 0, Parent = list })
+	local function req(order: number, icon: string, label: string, have: number, need: number)
+		local ok = have >= need
+		local card = Theme.panel({ Size = UDim2.new(1, 0, 0, 78), Color = ok and Color3.fromRGB(226, 255, 220) or C.panel, Radius = 16, StrokeWidth = 3, LayoutOrder = order, Parent = list })
+		Theme.icon(icon, UDim2.fromOffset(58, 58), card, { Position = UDim2.new(0, 10, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5) })
+		Theme.text({ Size = UDim2.new(1, -150, 0, 28), Position = UDim2.fromOffset(78, 8), Text = label, TextColor3 = C.ink, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 24, Parent = card })
+		local fill = Theme.bar(card, UDim2.new(1, -150, 0, 18), UDim2.new(0, 78, 0, 46), ok and C.green or Color3.fromRGB(255, 200, 70), ok and Color3.fromRGB(60, 170, 90) or Color3.fromRGB(255, 140, 50))
+		fill.Size = UDim2.fromScale(0, 1)
+		Theme.tween(fill, 0.7, { Size = UDim2.fromScale(math.clamp(have / need, 0, 1), 1) })
+		Theme.text({ Size = UDim2.new(1, -150, 0, 18), Position = UDim2.fromOffset(78, 46), Text = `{Theme.fmt(math.min(have, need))} / {Theme.fmt(need)}`, Stroke = 1.8, MaxSize = 14, ZIndex = 4, Parent = card })
+		local check = new("Frame", { Size = UDim2.fromOffset(44, 44), Position = UDim2.new(1, -14, 0.5, 0), AnchorPoint = Vector2.new(1, 0.5), BackgroundColor3 = ok and C.green or Color3.fromRGB(200, 196, 214), Parent = card })
+		new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = check })
+		Theme.stroke(3).Parent = check
+		Theme.text({ Size = UDim2.fromScale(1, 1), Text = ok and "OK" or "...", Stroke = 2, MaxSize = 18, Parent = check })
 	end
-	Theme.text({ Size = UDim2.new(1, -40, 0, 120), Position = UDim2.fromOffset(20, 90), Text = table.concat(lines, "\n"), TextColor3 = C.ink, Font = Theme.FONT_BODY, MaxSize = 26, Parent = root })
-	local can = prevOpen and data.level >= z.level and data.coins >= z.cost
-	local b = Theme.button({ Size = UDim2.fromOffset(260, 60), Position = UDim2.new(0.5, 0, 1, -40), AnchorPoint = Vector2.new(0.5, 1), Color = C.blue, Text = data.zones[z.id] and "Unlocked!" or "Unlock", Parent = root }, function()
+	req(1, "star", `Reach level {z.level}`, data.level, z.level)
+	req(2, "coin", `Pay {Theme.fmt(z.cost)} coins`, data.coins, z.cost)
+	if idx > 1 then
+		req(3, "island", `Unlock {Economy.Zones[idx - 1].name}`, prevOpen and 1 or 0, 1)
+	end
+	local can = prevOpen and data.level >= z.level and data.coins >= z.cost and not data.zones[z.id]
+	local b = Theme.button({ Size = UDim2.new(0.56, 0, 0, 74), Position = UDim2.new(0.44, 0, 1, -6), AnchorPoint = Vector2.new(0, 1), Color = C.blue, Text = data.zones[z.id] and "UNLOCKED!" or (can and "UNLOCK ZONE" or "LOCKED"), TextSize = 34, Radius = 20, Lip = 7, Parent = root }, function()
 		if State.call("UnlockZone", z.id) then
 			Sound.play("Unlock")
 			Menus.close()
 		end
 	end)
-	Theme.setButton(b, nil, can and C.blue or C.grey, not can)
+	Theme.setButton(b, nil, can and C.green or Color3.fromRGB(150, 144, 176), not can)
+	if can then
+		local sc = b:FindFirstChildOfClass("UIScale") :: UIScale
+		task.spawn(function()
+			while b.Parent do
+				Theme.tween(sc, 0.5, { Scale = 1.05 }, Enum.EasingStyle.Sine)
+				task.wait(0.5)
+				Theme.tween(sc, 0.5, { Scale = 1 }, Enum.EasingStyle.Sine)
+				task.wait(0.5)
+			end
+		end)
+	end
 end
 
 -- REBIRTH ---------------------------------------------------------------------------------------
@@ -662,7 +722,7 @@ function Menus.build(parentGui: any)
 	backdrop = new("TextButton", { Name = "Backdrop", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(16, 10, 36), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Visible = false, ZIndex = 9, Parent = gui })
 	backdrop.Activated:Connect(Menus.close)
 	-- parchment window
-	modal = Theme.panel({ Name = "Modal", Size = UDim2.fromOffset(840, 540), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Color = Color3.fromRGB(252, 240, 212), Radius = 26, StrokeWidth = 5, Parent = gui })
+	modal = Theme.panel({ Name = "Modal", Size = UDim2.fromOffset(880, 560), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Color = Color3.fromRGB(252, 240, 212), Radius = 26, StrokeWidth = 5, Parent = gui })
 	modal.Visible = false
 	modal.ZIndex = 10
 	new("UIScale", { Parent = modal })

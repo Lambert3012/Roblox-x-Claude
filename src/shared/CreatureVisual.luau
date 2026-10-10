@@ -415,7 +415,37 @@ local function kitModel(id: string, scale: number): Model?
 end
 
 -- Returns a Model (unparented) with PrimaryPart "Root" at the bottom center.
+local function goldify(m: Model)
+	local h = Instance.new("Highlight")
+	h.FillColor = Color3.fromRGB(255, 200, 60)
+	h.FillTransparency = 0.55
+	h.OutlineColor = Color3.fromRGB(255, 230, 120)
+	h.OutlineTransparency = 0.2
+	h.DepthMode = Enum.HighlightDepthMode.Occluded
+	h.Parent = m
+	local root = m.PrimaryPart
+	if root then
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = ColorSequence.new(Color3.fromRGB(255, 220, 90))
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0) })
+		pe.Lifetime = NumberRange.new(0.6, 1.2)
+		pe.Rate = 8
+		pe.Speed = NumberRange.new(0.5, 2)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Parent = root
+	end
+	m:SetAttribute("Golden", true)
+end
+
+-- `id` may end with "*" for a golden creature.
 function CreatureVisual.build(id: string, scale: number?): Model
+	if string.sub(id, -1) == "*" then
+		local m = CreatureVisual.build(string.sub(id, 1, -2), scale)
+		goldify(m)
+		return m
+	end
 	local mesh = kitModel(id, scale or 1)
 	if mesh then
 		return mesh

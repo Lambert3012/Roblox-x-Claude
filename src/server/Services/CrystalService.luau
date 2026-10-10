@@ -54,6 +54,38 @@ type Crystal = {
 }
 
 local crystals: { [number]: Crystal } = {}
+local RUSH_INTERVAL = 240
+local RUSH_DURATION = 40
+local rushUntil = 0 -- os.clock() until which Crystal Rush is active
+
+-- Rift Surge: hits charge a personal meter; a full meter unleashes 20s of power with chain breaks
+local SURGE_DURATION = 20
+local SURGE_CHAIN_RANGE = 22
+local meter: { [Player]: number } = {}
+local surgeUntil: { [Player]: number } = {}
+local function surging(p: Player): boolean
+	return (surgeUntil[p] or 0) > os.clock()
+end
+local function charge(p: Player, amount: number)
+	if surging(p) then
+		return
+	end
+	local m = math.min(100, (meter[p] or 0) + amount)
+	meter[p] = m
+	p:SetAttribute("RiftMeter", math.floor(m))
+	if m >= 100 then
+		meter[p] = 0
+		surgeUntil[p] = os.clock() + SURGE_DURATION
+		p:SetAttribute("RiftMeter", 0)
+		p:SetAttribute("SurgeEnds", workspace:GetServerTimeNow() + SURGE_DURATION)
+		PlayerData.fx(p, "SurgeStart", { duration = SURGE_DURATION })
+		task.delay(SURGE_DURATION, function()
+			if p.Parent then
+				p:SetAttribute("SurgeEnds", nil)
+			end
+		end)
+	end
+end
 local lastHit: { [Player]: number } = {}
 local combo: { [Player]: { n: number, t: number } } = {}
 local petTarget: { [Player]: { id: number, t: number } } = {}
@@ -61,6 +93,9 @@ local folder: Folder
 local rng = Random.new()
 
 local function spawnCrystal(c: Crystal)
+	if c.alive then
+		return -- a Crystal Rush may already have respawned it
+	end
 	local def = Economy.Crystals[c.kind]
 	c.lucky = nil
 	local roll = rng:NextNumber()
@@ -92,7 +127,7 @@ end
 
 local function payout(c: Crystal)
 	local def = Economy.Crystals[c.kind]
-	local valueMul = c.lucky and LUCKY[c.lucky].value or 1
+	local valueMul = (c.lucky and LUCKY[c.lucky].value or 1) * (os.clock() < rushUntil and 2 or 1)
 	local total = 0
 	for _, dmg in c.contrib do
 		total += dmg
@@ -101,7 +136,7 @@ local function payout(c: Crystal)
 		if player.Parent then
 			local share = math.clamp(dmg / math.max(total, 1), 0, 1)
 			local cb = combo[player]
-			local comboYield = 1 + math.min(cb and cb.n or 0, COMBO_MAX) / COMBO_MAX
+			local comboYield = (1 + math.min(cb and cb.n or 0, COMBO_MAX) / COMBO_MAX) * (surging(player) and 2 or 1)
 			PlayerData.mutate(player, function(data)
 				local cap = Stats.capacity(data)
 				local units = math.max(1, math.floor(def.units * Stats.yield(data) * share * comboYield + 0.5))
@@ -148,11 +183,11 @@ local function payout(c: Crystal)
 end
 
 -- Applies `dmg` from `player` (hand or pets) to crystal c. Returns true if it broke.
-local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean): boolean
+local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean, crit: boolean?): boolean
 	c.hp -= dmg
 	c.contrib[player] = (c.contrib[player] or 0) + math.min(dmg, c.hp + dmg)
 	local broke = c.hp <= 0
-	PlayerData.fxAll("Hit", { id = c.id, hp = math.max(0, c.hp), max = c.maxHp, by = player.UserId, dmg = dmg, pet = byPet, combo = combo[player] and combo[player].n or 0 })
+	PlayerData.fxAll("Hit", { id = c.id, hp = math.max(0, c.hp), max = c.maxHp, by = player.UserId, dmg = dmg, pet = byPet, crit = crit, combo = combo[player] and combo[player].n or 0 })
 	if not broke then
 		if c.model then
 			c.model:SetAttribute("HP", math.max(0, c.hp))
@@ -164,6 +199,30 @@ local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean): 
 	c.model = nil
 	PlayerData.fxAll("Break", { id = c.id, pos = c.pos, zone = c.zone, kind = c.kind, lucky = c.lucky })
 	payout(c)
+	if not byPet then
+		charge(player, 6)
+	end
+	if surging(player) and not byPet then
+		-- chain lightning: up to 3 nearby crystals take half their health
+		local targets = {}
+		for _, o in crystals do
+			if o.alive and o ~= c and o.zone == c.zone and (o.pos - c.pos).Magnitude <= SURGE_CHAIN_RANGE then
+				table.insert(targets, o)
+			end
+		end
+		table.sort(targets, function(a, b)
+			return (a.pos - c.pos).Magnitude < (b.pos - c.pos).Magnitude
+		end)
+		for i = 1, math.min(3, #targets) do
+			local o = targets[i]
+			PlayerData.fxAll("Chain", { from = c.pos, to = o.pos })
+			task.delay(0.12 * i, function()
+				if o.alive then
+					damage(o, player, o.maxHp * 0.55, true)
+				end
+			end)
+		end
+	end
 	if oldModel then
 		oldModel:Destroy()
 	end
@@ -173,7 +232,7 @@ local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean): 
 			p:SetAttribute("PetTarget", nil)
 		end
 	end
-	task.delay(Economy.Crystals[c.kind].respawn, function()
+	task.delay(os.clock() < rushUntil and 0.6 or Economy.Crystals[c.kind].respawn, function()
 		spawnCrystal(c)
 	end)
 	return true
@@ -222,7 +281,10 @@ local function onMine(player: Player, target: any): string?
 	petTarget[player] = { id = c.id, t = now }
 	player:SetAttribute("PetTarget", c.id)
 	local mul = 1 + math.min(cb.n, COMBO_MAX) / (COMBO_MAX / 2) -- up to x3
-	damage(c, player, Stats.damage(data) * mul, false)
+	local surge = surging(player)
+	local crit = surge or rng:NextNumber() < Stats.critChance(data)
+	charge(player, crit and 3 or 1.4)
+	damage(c, player, Stats.damage(data) * mul * (crit and 3 or 1) * (surge and 3 or 1), false, crit)
 	return nil
 end
 
@@ -293,6 +355,8 @@ function CrystalService.start()
 	Players.PlayerRemoving:Connect(function(player)
 		lastHit[player] = nil
 		combo[player] = nil
+		meter[player] = nil
+		surgeUntil[player] = nil
 		petTarget[player] = nil
 		for _, c in crystals do
 			c.contrib[player] = nil
@@ -302,6 +366,26 @@ function CrystalService.start()
 		while true do
 			task.wait(0.5)
 			petTick()
+		end
+	end)
+	-- Crystal Rush: everything respawns instantly and pays double for a short time
+	workspace:SetAttribute("RushNext", workspace:GetServerTimeNow() + 120)
+	task.spawn(function()
+		task.wait(120)
+		while true do
+			rushUntil = os.clock() + RUSH_DURATION
+			workspace:SetAttribute("RushEnds", workspace:GetServerTimeNow() + RUSH_DURATION)
+			PlayerData.fxAll("RushStart", { duration = RUSH_DURATION })
+			for _, c in crystals do
+				if not c.alive then
+					spawnCrystal(c)
+				end
+			end
+			task.wait(RUSH_DURATION)
+			workspace:SetAttribute("RushEnds", nil)
+			workspace:SetAttribute("RushNext", workspace:GetServerTimeNow() + RUSH_INTERVAL)
+			PlayerData.fxAll("RushEnd", {})
+			task.wait(RUSH_INTERVAL)
 		end
 	end)
 end

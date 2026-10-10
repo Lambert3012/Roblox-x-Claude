@@ -234,7 +234,7 @@ function Hud.build()
 	local function rescale()
 		local cam = workspace.CurrentCamera
 		local v = cam and cam.ViewportSize or Vector2.new(1280, 720)
-		local sc = math.clamp(math.min(v.X / 1280, v.Y / 760), 0.5, 1.25)
+		local sc = math.clamp(math.min(v.X / 1650, v.Y / 980), 0.45, 1)
 		uiScale.Scale = sc
 		root.Size = UDim2.fromScale(1 / sc, 1 / sc)
 		overlayScale.Scale = sc
@@ -352,7 +352,7 @@ function Hud.build()
 	end)
 
 	-- left side: quest scroll
-	local quest = art("hud_quest", UDim2.fromOffset(236, 279), UDim2.new(0, 14, 0.5, -30), Vector2.new(0, 0.5))
+	local quest = art("hud_quest", UDim2.fromOffset(190, 225), UDim2.new(0, 14, 0, 190))
 	quest.Name = "Quest"
 	local paper = new("Frame", { Name = "Paper", Size = UDim2.fromScale(0.72, 0.7), Position = UDim2.fromScale(0.13, 0.12), BackgroundTransparency = 1, Parent = quest })
 	Theme.text({ Size = UDim2.fromScale(1, 0.16), Position = UDim2.fromScale(0, 0.02), Text = "QUEST", TextColor3 = Color3.fromRGB(190, 60, 50), Stroke = 2, MaxSize = 26, Parent = paper })
@@ -371,7 +371,7 @@ function Hud.build()
 	refs.quest = quest
 
 	-- rift event panel (filled by the heist controller)
-	local rift = Theme.glass({ Name = "Rift", Size = UDim2.fromOffset(300, 78), Position = UDim2.new(0, 18, 0.5, 124), Color = Color3.fromRGB(110, 40, 130), Radius = 20, Parent = gui })
+	local rift = Theme.glass({ Name = "Rift", Size = UDim2.fromOffset(270, 70), Position = UDim2.new(0, 18, 0, 430), Color = Color3.fromRGB(110, 40, 130), Radius = 20, Parent = gui })
 	rift.Visible = false
 	Theme.icon("rebirth", UDim2.fromOffset(44, 44), rift, { Position = UDim2.fromOffset(-8, -10), ZIndex = 3 })
 	refs.riftTitle = Theme.text({ Size = UDim2.new(1, -54, 0, 26), Position = UDim2.fromOffset(42, 8), Text = "RIFT DELIVERY", TextColor3 = Color3.fromRGB(255, 160, 230), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2, MaxSize = 22, Parent = rift })
@@ -385,13 +385,13 @@ function Hud.build()
 	Theme.list(Enum.FillDirection.Vertical, 8, Enum.HorizontalAlignment.Center).Parent = toastHolder
 
 	-- banner
-	local banner = Theme.panel({ Name = "Banner", Size = UDim2.fromOffset(520, 132), Position = UDim2.fromScale(0.5, 0.3), AnchorPoint = Vector2.new(0.5, 0.5), Color = C.purple, Radius = 26, StrokeWidth = 4, Parent = gui })
+	local banner = Theme.panel({ Name = "Banner", Size = UDim2.fromOffset(440, 110), Position = UDim2.fromScale(0.5, 0.17), AnchorPoint = Vector2.new(0.5, 0.5), Color = C.purple, Radius = 26, StrokeWidth = 4, Parent = gui })
 	banner.Visible = false
 	banner.ZIndex = 20
 	new("UIScale", { Parent = banner })
-	refs.bannerIcon = Theme.icon("star", UDim2.fromOffset(120, 120), banner, { Position = UDim2.fromOffset(-30, -16), ZIndex = 23 })
-	refs.bannerTitle = Theme.text({ Name = "Title", Size = UDim2.new(1, -120, 0, 60), Position = UDim2.fromOffset(100, 12), Text = "", Stroke = 3.5, MaxSize = 50, ZIndex = 21, Parent = banner })
-	refs.bannerSub = Theme.text({ Name = "Sub", Size = UDim2.new(1, -120, 0, 36), Position = UDim2.fromOffset(100, 78), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 24, ZIndex = 21, Parent = banner })
+	refs.bannerIcon = Theme.icon("star", UDim2.fromOffset(100, 100), banner, { Position = UDim2.fromOffset(-26, -12), ZIndex = 23 })
+	refs.bannerTitle = Theme.text({ Name = "Title", Size = UDim2.new(1, -100, 0, 50), Position = UDim2.fromOffset(84, 10), Text = "", Stroke = 3.5, MaxSize = 42, ZIndex = 21, Parent = banner })
+	refs.bannerSub = Theme.text({ Name = "Sub", Size = UDim2.new(1, -100, 0, 30), Position = UDim2.fromOffset(84, 64), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 24, ZIndex = 21, Parent = banner })
 	Theme.shine(banner, 26).ZIndex = 21
 	refs.banner = banner
 

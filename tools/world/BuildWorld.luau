@@ -181,6 +181,44 @@ local function eggPedestal(parent: Instance, pos: Vector3, eggColor: Color3, acc
 	light.Range = 16
 	light.Brightness = 1.5
 	light.Parent = egg
+	-- shrine: four crystal spires around the pedestal and a slowly spinning rune halo
+	for k = 0, 3 do
+		local a = math.rad(45 + k * 90)
+		local cm = Decor.riftModel("CrystalSmall")
+		if cm then
+			cm:PivotTo(CFrame.new(pos + Vector3.new(math.cos(a) * 6.5, 0, math.sin(a) * 6.5)) * CFrame.Angles(0, -a, 0))
+			cm:ScaleTo(1.1)
+			for _, d in cm:GetDescendants() do
+				if d:IsA("MeshPart") then
+					local t = d:GetAttribute("Tag")
+					if t == "Crystal" then
+						d.Color = accent
+						d.Material = Enum.Material.Glass
+					elseif t == "Core" then
+						d.Color = eggColor
+						d.Material = Enum.Material.Neon
+					end
+				end
+			end
+			cm.Parent = m
+		end
+	end
+	local halo = Kit.part({ Name = "Halo", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.15, 8.6, 8.6), CFrame = CFrame.new(pos + Vector3.new(0, 9.6, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = accent, Material = Enum.Material.Neon, Transparency = 0.55, CanCollide = false, CanQuery = false, Parent = m })
+	halo:AddTag("Spin")
+	halo:SetAttribute("SpinAxis", "X")
+	halo:SetAttribute("SpinSpeed", 0.6)
+	local att = Instance.new("Attachment")
+	att.Parent = egg
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(accent, Color3.new(1, 1, 1))
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime = NumberRange.new(1, 2)
+	pe.Rate = 10
+	pe.Speed = NumberRange.new(1, 3)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Parent = att
 	Kit.label(egg, title, Vector2.new(14, 3.4), Vector3.new(0, 9, 0), Color3.new(1, 1, 1))
 	Kit.marker("EggStation", CFrame.new(pos + Vector3.new(0, 4, 0)), m, { "EggStation" }, { Egg = eggId })
 	return m
@@ -334,6 +372,120 @@ local function buildHub(world: Instance)
 			end
 		end
 		ringMesh.Parent = ringModel
+		-- gyroscope: two smaller rings nested inside, spinning on other axes
+		for k, spec in { { 0.74, "X", 0.35, Color3.fromRGB(70, 140, 220) }, { 0.52, "Y", -0.5, Color3.fromRGB(230, 110, 210) } } do
+			local inner = Decor.riftModel("RiftRing")
+			if inner then
+				local gm = Kit.model("Gyro" .. k, plaza)
+				local icf = inner:GetBoundingBox()
+				inner.WorldPivot = icf
+				inner:ScaleTo(spec[1])
+				inner:PivotTo(CFrame.new(ringCenter) * CFrame.Angles(0, k * 0.9, 0))
+				for _, d in inner:GetDescendants() do
+					if d:IsA("MeshPart") then
+						d.CanCollide = false
+						if d:GetAttribute("Tag") == "Horn" then
+							d.Color = spec[4]
+						end
+					end
+				end
+				inner.Parent = gm
+				local pv = Kit.part({ Name = "Pivot", Size = Vector3.one, CFrame = CFrame.new(ringCenter) * CFrame.Angles(0, k * 0.9, 0), Transparency = 1, CanCollide = false, CanQuery = false, Parent = gm })
+				gm.PrimaryPart = pv
+				gm:AddTag("SpinModel")
+				gm:SetAttribute("SpinSpeed", spec[3])
+				gm:SetAttribute("SpinAxis", spec[2])
+			end
+		end
+		-- orbiting crystal shards around the portal
+		local orbit = Kit.model("ShardOrbit", plaza)
+		local op = Kit.part({ Name = "Pivot", Size = Vector3.one, CFrame = CFrame.new(ringCenter), Transparency = 1, CanCollide = false, CanQuery = false, Parent = orbit })
+		orbit.PrimaryPart = op
+		for k = 0, 7 do
+			local a = k / 8 * math.pi * 2
+			local shard = Decor.riftModel("Gem")
+			if shard then
+				local gp = shard:FindFirstChildWhichIsA("MeshPart", true) :: MeshPart
+				gp.Parent = orbit
+				shard:Destroy()
+				gp.Size *= 1.4 + (k % 3) * 0.4
+				gp.CFrame = CFrame.new(ringCenter + Vector3.new(math.cos(a) * 24, math.sin(k * 1.7) * 6, math.sin(a) * 24)) * CFrame.Angles(k, k * 2, 0)
+				gp.Color = (k % 2 == 0) and Color3.fromRGB(120, 240, 255) or Color3.fromRGB(255, 140, 230)
+				gp.Material = Enum.Material.Glass
+				gp.CanCollide = false
+			end
+		end
+		orbit:AddTag("SpinModel")
+		orbit:SetAttribute("SpinSpeed", 0.15)
+		orbit:SetAttribute("SpinAxis", "Y")
+		-- spiral beam vortex inside the ring (same language as the zone gates)
+		local vortex = Kit.part({ Name = "Vortex", Size = Vector3.new(0.2, 0.2, 0.2), CFrame = CFrame.new(ringCenter), Transparency = 1, CanCollide = false, CanQuery = false, Parent = plaza })
+		vortex:AddTag("Spin")
+		vortex:SetAttribute("SpinAxis", "Z")
+		vortex:SetAttribute("SpinSpeed", -0.9)
+		local core = Instance.new("Attachment")
+		core.Parent = vortex
+		for i = 0, 7 do
+			local a = i / 8 * math.pi * 2
+			local rim = Instance.new("Attachment")
+			rim.Position = Vector3.new(math.cos(a) * 13, math.sin(a) * 13, 0)
+			rim.Parent = vortex
+			local b = Instance.new("Beam")
+			b.Attachment0 = rim
+			b.Attachment1 = core
+			b.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			b.TextureMode = Enum.TextureMode.Wrap
+			b.TextureLength = 4
+			b.TextureSpeed = 1.6
+			b.Width0 = 5
+			b.Width1 = 0.3
+			b.CurveSize0 = 8
+			b.CurveSize1 = -3
+			b.Segments = 18
+			b.Color = ColorSequence.new(Color3.fromRGB(255, 150, 230), Color3.fromRGB(150, 240, 255))
+			b.LightEmission = 0.6
+			b.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0.1) })
+			b.FaceCamera = false
+			b.Parent = vortex
+		end
+		-- energy beams from the four obelisk gems into the portal
+		for i = 0, 3 do
+			local a = math.rad(45 + i * 90)
+			local gpos = G(top + Layout.dir(a) * 22) + Vector3.new(0, 13.4, 0)
+			local ga = Kit.part({ Name = "BeamFrom", Size = Vector3.one, CFrame = CFrame.new(gpos), Transparency = 1, CanCollide = false, CanQuery = false, Parent = plaza })
+			local a0 = Instance.new("Attachment")
+			a0.Parent = ga
+			local a1 = Instance.new("Attachment")
+			a1.WorldPosition = ringCenter
+			a1.Parent = ga
+			local b = Instance.new("Beam")
+			b.Attachment0 = a0
+			b.Attachment1 = a1
+			b.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			b.TextureMode = Enum.TextureMode.Wrap
+			b.TextureLength = 3
+			b.TextureSpeed = 2.5
+			b.Width0 = 0.8
+			b.Width1 = 2.2
+			b.CurveSize0 = 6
+			b.Segments = 16
+			b.Color = ColorSequence.new(Color3.fromRGB(120, 240, 255), Color3.fromRGB(255, 140, 230))
+			b.LightEmission = 0.8
+			b.Transparency = NumberSequence.new(0.3)
+			b.FaceCamera = true
+			b.Parent = ga
+		end
+		-- glowing rune circles on the plaza floor
+		for k, r in { 10.5, 16, 27 } do
+			local n = 36
+			for i = 0, n - 1 do
+				if i % 6 ~= 5 then
+					local a = i / n * math.pi * 2
+					local pr = G(top + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
+					Kit.part({ Name = "Rune", Size = Vector3.new(0.5, 0.12, r * 2 * math.pi / n * 0.8), CFrame = CFrame.new(pr + Vector3.new(0, 0.32, 0)) * CFrame.Angles(0, -a, 0), Color = (k % 2 == 1) and Color3.fromRGB(255, 140, 230) or Color3.fromRGB(120, 230, 255), Material = Enum.Material.Neon, Transparency = 0.35, CanCollide = false, CanQuery = false, CastShadow = false, Parent = plaza })
+				end
+			end
+		end
 	end
 	ringModel:AddTag("SpinModel")
 	ringModel:SetAttribute("SpinSpeed", 0.25)
@@ -342,9 +494,9 @@ local function buildHub(world: Instance)
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.6, 27, 27),
 		CFrame = CFrame.new(ringCenter) * CFrame.Angles(0, math.pi / 2, 0),
-		Color = Color3.fromRGB(255, 110, 210),
-		Material = Enum.Material.Neon,
-		Transparency = 0.35,
+		Color = Color3.fromRGB(255, 130, 220),
+		Material = Enum.Material.Glass,
+		Transparency = 0.6,
 		CanCollide = false,
 		Parent = plaza,
 	})
@@ -357,9 +509,9 @@ local function buildHub(world: Instance)
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.8, 14, 14),
 		CFrame = CFrame.new(ringCenter) * CFrame.Angles(0, math.pi / 2, 0),
-		Color = Color3.fromRGB(120, 240, 255),
+		Color = Color3.fromRGB(200, 250, 255),
 		Material = Enum.Material.Neon,
-		Transparency = 0.2,
+		Transparency = 0.45,
 		CanCollide = false,
 		Parent = plaza,
 	})
@@ -871,10 +1023,22 @@ local function buildMines(world: Instance)
 	Decor.grassField(deco, top, R * 0.45, R * 0.9, 90, rng, function()
 		return false
 	end, G)
-	-- lanterns and crates along the floor
+	-- lanterns and crates along the floor (never on stations)
+	local mf = Layout.ZONE_FEATURES.Mines
+	local function nearMineStation(q: Vector3): boolean
+		for _, f in { mf.Sell, mf.Portal, Layout.ZONE_SPAWN.Mines } do
+			if (Vector3.new(f.X, 0, f.Z) - Vector3.new(q.X, 0, q.Z)).Magnitude < 20 then
+				return true
+			end
+		end
+		return false
+	end
 	for i = 1, 14 do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local p = G(c + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(20, R * 0.7))
+		if nearMineStation(p) then
+			continue
+		end
 		if i % 2 == 0 then
 			Kit.lamp(deco, p, Color3.fromRGB(255, 205, 140))
 		else
@@ -884,6 +1048,9 @@ local function buildMines(world: Instance)
 	for i = 1, 30 do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local p = G(c + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(10, R * 0.75))
+		if nearMineStation(p) then
+			continue
+		end
 		Kit.rock(deco, p, rng:NextNumber(1, 2.2), Color3.fromRGB(160, 140, 126), rng)
 	end
 	Decor.underside(deco, c, R, rng, Color3.fromRGB(150, 255, 210))
@@ -927,6 +1094,18 @@ local function buildCaverns(world: Instance)
 		local a = math.rad(i * 72 + 20)
 		local p1 = top + Layout.dir(a) * 50
 		local p2 = top + Layout.dir(a + 0.42) * 50
+		local cfA = Layout.ZONE_FEATURES.Caverns
+		local blockedArch = false
+		for _, f in { cfA.Sell, cfA.Eggs, cfA.Portal, Layout.ZONE_SPAWN.Caverns } do
+			for _, q in { p1, p2, (p1 + p2) / 2 } do
+				if (Vector3.new(f.X, 0, f.Z) - Vector3.new(q.X, 0, q.Z)).Magnitude < 20 then
+					blockedArch = true
+				end
+			end
+		end
+		if blockedArch then
+			continue
+		end
 		for _, p in { p1, p2 } do
 			for k = 0, 5 do
 				terrain:FillBall(p + Vector3.new(rng:NextNumber(-1, 1), k * 5, rng:NextNumber(-1, 1)), 5 - k * 0.3, Enum.Material.Rock)
@@ -957,40 +1136,103 @@ local function buildCaverns(world: Instance)
 	task.wait()
 	-- glowing crystal clusters as decoration (not mineable) for the cave mood
 	local deco = Kit.folder("Deco", z)
-	local decoPos = ringPositions(top, 60, 90, 26, 8, rng, function()
+	local cf0 = Layout.ZONE_FEATURES.Caverns
+	local keepClear = { cf0.Sell, cf0.Eggs, cf0.Portal, Layout.ZONE_SPAWN.Caverns }
+	local function nearStation(q: Vector3): boolean
+		for _, f in keepClear do
+			if (Vector3.new(f.X, 0, f.Z) - Vector3.new(q.X, 0, q.Z)).Magnitude < 22 then
+				return true
+			end
+		end
 		return false
-	end)
+	end
+	local decoPos = ringPositions(top, 60, 90, 26, 8, rng, nearStation)
 	local hues = { Color3.fromRGB(110, 200, 255), Color3.fromRGB(190, 130, 255), Color3.fromRGB(140, 255, 230) }
+	-- mossy blue-green meadow patches between the crystals (terrain grass blades grow on them)
+	for i = 1, 26 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(25, 88)
+		local p = G(top + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r))
+		local reg = Region3.new(p - Vector3.new(9, 6, 9), p + Vector3.new(9, 3, 9)):ExpandToGrid(4)
+		terrain:ReplaceMaterial(reg, 4, Enum.Material.Slate, Enum.Material.Grass)
+	end
 	task.wait()
 	for k, p in decoPos do
 		p = G(p)
 		local col = hues[(k % #hues) + 1]
-		for s = 1, rng:NextInteger(2, 4) do
-			local h = rng:NextNumber(3, 8)
-			Kit.part({
-				Name = "DecoCrystal",
-				Size = Vector3.new(h * 0.3, h, h * 0.3),
-				CFrame = CFrame.new(p + Vector3.new(rng:NextNumber(-2, 2), h * 0.4, rng:NextNumber(-2, 2)))
-					* CFrame.Angles(rng:NextNumber(-0.5, 0.5), rng:NextNumber(0, 6), rng:NextNumber(-0.5, 0.5)),
-				Color = col,
-				Material = Enum.Material.Glass,
-				Transparency = 0.15,
-				Parent = deco,
-			})
+		-- smooth crystal cluster meshes in three hues, some huge
+		local cm = Decor.riftModel(k % 3 == 0 and "CrystalBig" or "CrystalSmall")
+		if cm then
+			cm:PivotTo(CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+			cm:ScaleTo(rng:NextNumber(1.1, 2.2))
+			for _, d in cm:GetDescendants() do
+				if d:IsA("MeshPart") then
+					local t = d:GetAttribute("Tag")
+					if t == "Crystal" then
+						d.Color = col
+						d.Material = Enum.Material.Glass
+						d.Transparency = 0.08
+					elseif t == "Core" then
+						d.Color = col:Lerp(Color3.new(1, 1, 1), 0.5)
+						d.Material = Enum.Material.Neon
+					elseif t == "Rock" then
+						d.Color = Color3.fromRGB(96, 104, 140)
+					end
+				end
+			end
+			cm.Parent = deco
 		end
 		if k % 3 == 0 then
 			local lp = Kit.part({ Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(p + Vector3.new(0, 3, 0)), Transparency = 1, CanCollide = false, CanQuery = false, Parent = deco })
 			local l = Instance.new("PointLight")
 			l.Color = col
-			l.Range = 18
-			l.Brightness = 1.4
+			l.Range = 20
+			l.Brightness = 1.2
 			l.Parent = lp
 		end
+		if k % 4 == 0 then
+			task.wait()
+		end
 	end
-	for k = 1, 16 do
-		local p = top + Layout.dir(rng:NextNumber(0, 6.28)) * rng:NextNumber(70, 90)
-		Kit.pine(deco, G(p) - Vector3.new(0, 0.5, 0), rng:NextNumber(1, 1.6), Color3.fromRGB(70, 120, 140), rng)
+	-- glowing blue/teal/violet trees (same smooth tree meshes as the meadow)
+	local caveLeaves = {
+		{ Color3.fromRGB(70, 150, 200), Color3.fromRGB(130, 210, 255) },
+		{ Color3.fromRGB(120, 90, 210), Color3.fromRGB(190, 150, 255) },
+		{ Color3.fromRGB(60, 170, 160), Color3.fromRGB(130, 240, 220) },
+	}
+	for k = 1, 18 do
+		local p = top + Layout.dir(rng:NextNumber(0, 6.28)) * rng:NextNumber(66, 90)
+		if nearStation(p) then
+			continue
+		end
+		local tm = Kit.tree(deco, G(p) - Vector3.new(0, 0.5, 0), rng:NextNumber(1.0, 1.4), LEAF_MEADOW, rng)
+		local pal = caveLeaves[k % 3 + 1]
+		for _, d in tm:GetDescendants() do
+			if d:IsA("BasePart") then
+				local t = d:GetAttribute("Tag")
+				if t == "Leaf" then
+					d.Color = pal[1]
+				elseif t == "Leaf2" then
+					d.Color = pal[2]
+					d.Material = Enum.Material.Neon
+					d.Transparency = 0.35
+				end
+			end
+		end
 	end
+	for k = 1, 22 do
+		local p = G(top + Layout.dir(rng:NextNumber(0, 6.28)) * rng:NextNumber(30, 86))
+		if nearStation(p) then
+			continue
+		end
+		if k % 2 == 0 then
+			Kit.rock(deco, p, rng:NextNumber(2, 3.4), Color3.fromRGB(120, 130, 160), rng)
+		else
+			Decor.mushroom(deco, p, rng:NextNumber(1, 1.8), rng, true)
+		end
+	end
+	Decor.motes(deco, top + Vector3.new(0, 10, 0), Vector3.new(170, 16, 170), Color3.fromRGB(150, 220, 255), 22)
+	Decor.underside(deco, c, Layout.CAVERNS_R, rng, Color3.fromRGB(120, 220, 255))
 	task.wait()
 	local feats = Layout.ZONE_FEATURES.Caverns
 	local function faceIn(p: Vector3): CFrame

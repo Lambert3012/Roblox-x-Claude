@@ -197,16 +197,24 @@ function PlayerData.onLoaded(hook: (Player, any) -> ())
 	table.insert(loadedHooks, hook)
 end
 
+-- other services can fire effects before PlayerData.start(); fetch the remote lazily
+local function fxR(): RemoteEvent
+	if not fxRemote then
+		fxRemote = Remotes.get("Fx")
+	end
+	return fxRemote
+end
+
 function PlayerData.fx(player: Player, kind: string, payload: any?)
-	fxRemote:FireClient(player, kind, payload)
+	fxR():FireClient(player, kind, payload)
 end
 
 function PlayerData.fxAll(kind: string, payload: any?)
-	fxRemote:FireAllClients(kind, payload)
+	fxR():FireAllClients(kind, payload)
 end
 
 function PlayerData.toast(player: Player, text: string, tone: string?)
-	fxRemote:FireClient(player, "Toast", { text = text, tone = tone or "info" })
+	fxR():FireClient(player, "Toast", { text = text, tone = tone or "info" })
 end
 
 function PlayerData.isMock(): boolean

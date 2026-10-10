@@ -169,13 +169,14 @@ Creatures.SHOP_EGGS = { "Meadow", "Crystal", "Void" }
 Creatures.RELEASE_VALUE = { Common = 20, Uncommon = 60, Rare = 250, Epic = 1200, Legendary = 8000, Mythic = 60000 }
 
 -- A single power number used for "equip best" sorting.
-function Creatures.power(id: string): number
+function Creatures.power(id: string, golden: boolean?): number
 	local def = Creatures.ById[id]
 	if not def then
 		return 0
 	end
 	local b = def.bonuses
-	return (b.Mining or 0) + (b.Sell or 0) + (b.Capacity or 0) * 0.8 + (b.Speed or 0) * 2 + (b.Rift or 0) * 0.5
+	local p = (b.Mining or 0) + (b.Sell or 0) + (b.Capacity or 0) * 0.8 + (b.Speed or 0) * 2 + (b.Rift or 0) * 0.5
+	return golden and p * 2.5 or p
 end
 
 return Creatures

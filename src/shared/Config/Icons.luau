@@ -35,6 +35,8 @@ local ui = {
 	hud_gear = 93165350596534,
 	hud_btn_orange = 127435893461550,
 	hud_btn_grey = 139844345386518,
+	zone_Caverns = 95514630664689,
+	zone_Void = 127714784003524,
 }
 
 -- creature portraits (Figma AI concept sheets docs/referenzen/creatures_*.png, cut in assets/creatures)

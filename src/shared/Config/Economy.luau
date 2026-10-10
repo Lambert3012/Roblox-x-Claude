@@ -106,7 +106,7 @@ Economy.Upgrades = {
 		growth = 2.3,
 		max = 8,
 		effect = function(l: number): number
-			return 22 + l * 1.6
+			return 30 + l * 2
 		end,
 		format = function(v: number): string
 			return `{v} speed`
@@ -154,6 +154,23 @@ function Economy.upgradeCost(id: string, level: number): number?
 	end
 	return math.floor(def.base * def.growth ^ level)
 end
+
+-- Pickaxes: bought once, equipped one at a time. dmg multiplies mining damage, crit adds crit chance.
+export type Pickaxe = { id: string, name: string, cost: number, dmg: number, crit: number, head: Color3, glow: Color3 }
+Economy.Pickaxes = {
+	{ id = "Rift", name = "Rift Pick", cost = 0, dmg = 1, crit = 0, head = Color3.fromRGB(120, 235, 255), glow = Color3.fromRGB(255, 120, 220) },
+	{ id = "Copper", name = "Copper Pick", cost = 1500, dmg = 1.6, crit = 0.02, head = Color3.fromRGB(230, 140, 80), glow = Color3.fromRGB(255, 200, 120) },
+	{ id = "Crystal", name = "Crystal Pick", cost = 15000, dmg = 2.6, crit = 0.05, head = Color3.fromRGB(150, 120, 255), glow = Color3.fromRGB(120, 240, 255) },
+	{ id = "Magma", name = "Magma Pick", cost = 120000, dmg = 4.5, crit = 0.07, head = Color3.fromRGB(255, 110, 40), glow = Color3.fromRGB(255, 220, 80) },
+	{ id = "Void", name = "Void Pick", cost = 900000, dmg = 8, crit = 0.1, head = Color3.fromRGB(120, 40, 200), glow = Color3.fromRGB(230, 110, 255) },
+	{ id = "Rainbow", name = "Rainbow Pick", cost = 6000000, dmg = 15, crit = 0.15, head = Color3.fromRGB(255, 255, 255), glow = Color3.fromRGB(255, 160, 230) },
+} :: { Pickaxe }
+Economy.PickaxeById = {} :: { [string]: Pickaxe }
+for _, p in Economy.Pickaxes do
+	Economy.PickaxeById[p.id] = p
+end
+Economy.FUSE_COUNT = 5
+Economy.GOLDEN_MULT = 2.5
 
 -- Island buildings. Each level has a cost and a concrete effect described in text.
 Economy.Buildings = {

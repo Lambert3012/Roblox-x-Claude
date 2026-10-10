@@ -159,7 +159,7 @@ local function syncAttributes(player: Player, data: any)
 	for _, uid in data.equipped do
 		local pet = data.pets[uid]
 		if pet then
-			table.insert(ids, pet.id)
+			table.insert(ids, pet.golden and (pet.id .. "*") or pet.id)
 		end
 	end
 	player:SetAttribute("Pets", table.concat(ids, ","))
@@ -177,7 +177,7 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 		if action == "equipBest" then
 			local list = {}
 			for id, pet in data.pets do
-				table.insert(list, { uid = id, power = Creatures.power(pet.id) })
+				table.insert(list, { uid = id, power = Creatures.power(pet.id, pet.golden) })
 			end
 			table.sort(list, function(a, b)
 				return a.power > b.power
@@ -190,6 +190,41 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 			return true, "ok"
 		elseif action == "unequipAll" then
 			data.equipped = {}
+			return true, "ok"
+		elseif action == "fuse" then
+			-- 5 normal copies of the selected creature become one golden copy
+			local sel = typeof(uid) == "string" and data.pets[uid]
+			if not sel or sel.golden then
+				return false, "Pick a normal creature to fuse"
+			end
+			local same = {}
+			if uid then
+				table.insert(same, uid)
+			end
+			for id, pet in data.pets do
+				if id ~= uid and pet.id == sel.id and not pet.golden and not table.find(data.displays, id) and #same < Economy.FUSE_COUNT then
+					table.insert(same, id)
+				end
+			end
+			if #same < Economy.FUSE_COUNT then
+				return false, `Need {Economy.FUSE_COUNT} {sel.id} (you have {#same})`
+			end
+			local wasEquipped = false
+			for _, id in same do
+				local idx = table.find(data.equipped, id)
+				if idx then
+					table.remove(data.equipped, idx)
+					wasEquipped = true
+				end
+				data.pets[id] = nil
+			end
+			local newUid = newPet(data, sel.id)
+			data.pets[newUid].golden = true
+			if wasEquipped then
+				table.insert(data.equipped, newUid)
+			end
+			Progress.addXp(data, 80)
+			PlayerData.fx(player, "Fused", { id = sel.id, uid = newUid })
 			return true, "ok"
 		end
 		if typeof(uid) ~= "string" or not data.pets[uid] then

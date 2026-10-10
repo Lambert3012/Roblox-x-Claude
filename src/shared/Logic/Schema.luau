@@ -34,6 +34,8 @@ function Schema.default(): any
 		missions = {},
 		stats = {},
 		settings = { sfx = true, music = true },
+		pickaxe = "Rift",
+		pickaxes = { Rift = true },
 	}
 end
 
@@ -84,7 +86,7 @@ function Schema.migrate(raw: any): any
 	local count = 0
 	for uid, pet in map(raw.pets) do
 		if typeof(uid) == "string" and typeof(pet) == "table" and Creatures.ById[pet.id] and count < Economy.PET_INVENTORY_CAP then
-			d.pets[uid] = { id = pet.id }
+			d.pets[uid] = { id = pet.id, golden = pet.golden == true or nil }
 			count += 1
 			local n = tonumber(string.match(uid, "%d+"))
 			if n and n > seq then
@@ -158,6 +160,14 @@ function Schema.migrate(raw: any): any
 		if typeof(k) == "string" then
 			d.stats[k] = math.floor(num(v, 0, 0))
 		end
+	end
+	for id, v in map(raw.pickaxes) do
+		if Economy.PickaxeById[id] and v == true then
+			d.pickaxes[id] = true
+		end
+	end
+	if typeof(raw.pickaxe) == "string" and d.pickaxes[raw.pickaxe] then
+		d.pickaxe = raw.pickaxe
 	end
 	local s = map(raw.settings)
 	d.settings.sfx = s.sfx ~= false

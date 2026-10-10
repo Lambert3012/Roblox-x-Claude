@@ -20,8 +20,9 @@ function Stats.petBonuses(data: any): { [string]: number }
 		local pet = data.pets[uid]
 		local def = pet and Creatures.ById[pet.id]
 		if def then
+			local mult = pet.golden and Economy.GOLDEN_MULT or 1
 			for k, v in def.bonuses do
-				sums[k] += v
+				sums[k] += v * mult
 			end
 		end
 	end
@@ -33,9 +34,17 @@ local function perk(data: any, id: string): number
 	return data.perks[id] or 0
 end
 
+function Stats.pickaxe(data: any): any
+	return Economy.PickaxeById[data.pickaxe or "Rift"] or Economy.Pickaxes[1]
+end
+
 function Stats.damage(data: any): number
 	local pets = Stats.petBonuses(data)
-	return Stats.upgradeValue(data, "Power") * (1 + pets.Mining / 100) * (1 + perk(data, "Fortune") * 0.05)
+	return Stats.upgradeValue(data, "Power") * Stats.pickaxe(data).dmg * (1 + pets.Mining / 100) * (1 + perk(data, "Fortune") * 0.05)
+end
+
+function Stats.critChance(data: any): number
+	return 0.12 + Stats.pickaxe(data).crit
 end
 
 function Stats.cooldown(data: any): number

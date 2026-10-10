@@ -84,7 +84,7 @@ end
 
 local function label(parent: BasePart, text: string, w: number, h: number, y: number, color: Color3?): TextLabel
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromScale(w, h)
+	bb.Size = UDim2.fromOffset(math.clamp(w * 16, 80, 260), math.clamp(h * 16, 20, 50))
 	bb.StudsOffsetWorldSpace = Vector3.new(0, y, 0)
 	bb.LightInfluence = 0
 	bb.MaxDistance = 90
@@ -533,9 +533,6 @@ local function applySpeed(player: Player, data: any)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum then
 		local speed = Stats.walkSpeed(data)
-		if player:GetAttribute("Sprinting") then
-			speed *= 1.4
-		end
 		if carryingCheck(player) then
 			speed *= Economy.Heist.CARRY_SPEED_FACTOR
 		end

@@ -488,6 +488,30 @@ local function onHit(p: any)
 		if myPet then
 			damageNumber(pos + Vector3.new(0, 1, 0), p.dmg)
 		end
+		-- crack stage: the core burns brighter and the crystal trembles harder as it weakens
+		local frac = math.clamp(p.hp / math.max(p.max, 0.01), 0, 1)
+		for _, d in model:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("Tag") == "Core" then
+				d.Transparency = 0.25 * frac
+				d.Size = d.Size
+			elseif d:IsA("PointLight") then
+				d.Brightness = 0.8 + (1 - frac) * 3
+			end
+		end
+		if frac < 0.35 then
+			shake(model)
+		end
+		if mine and p.crit then
+			local cam = workspace.CurrentCamera
+			local cc = Instance.new("ColorCorrectionEffect")
+			cc.Brightness = 0.25
+			cc.Parent = cam
+			Theme.tween(cc, 0.25, { Brightness = 0 })
+			Debris:AddItem(cc, 0.3)
+			cameraKick(2.2)
+			shardSpray(pos + Vector3.new(0, 1, 0), Color3.fromRGB(255, 230, 120), 8, 30, 0.8)
+			Hud.floatText("CRIT! x3", Color3.fromRGB(255, 120, 80), UDim2.fromScale(0.5, 0.36))
+		end
 		if mine then
 			shardSpray(pos + Vector3.new(0, 1, 0), ZONE_COLOR[zone], 3, 22, 0.7)
 			damageNumber(pos + Vector3.new(0, 2, 0), p.dmg)
