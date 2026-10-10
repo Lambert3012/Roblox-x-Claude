@@ -144,6 +144,25 @@ local function eggPedestal(parent: Instance, pos: Vector3, eggColor: Color3, acc
 		Parent = m,
 	})
 	egg:SetAttribute("Bob", true)
+	local eggMesh = Decor.riftModel("EggMesh")
+	if eggMesh then
+		eggMesh:ScaleTo(2.1)
+		eggMesh:PivotTo(CFrame.new(pos + Vector3.new(0, 2.7, 0)))
+		for _, d in eggMesh:GetDescendants() do
+			if d:IsA("MeshPart") then
+				d.CanCollide = false
+				if d:GetAttribute("Tag") == "Accent" then
+					d.Color = eggColor
+					d.Material = Enum.Material.SmoothPlastic
+				elseif d:GetAttribute("Tag") == "Crystal" then
+					d.Color = accent
+				end
+				d:SetAttribute("Bob", true)
+			end
+		end
+		eggMesh.Parent = m
+		egg.Transparency = 1
+	end
 	for i = -1, 1 do
 		Kit.part({
 			Name = "Band",
@@ -152,6 +171,7 @@ local function eggPedestal(parent: Instance, pos: Vector3, eggColor: Color3, acc
 			CFrame = CFrame.new(pos + Vector3.new(0, 5.6 + i * 1.25, 0)) * CFrame.Angles(0, 0, math.pi / 2),
 			Color = accent,
 			Material = Enum.Material.Neon,
+			Transparency = eggMesh and 1 or 0,
 			CanCollide = false,
 			Parent = m,
 		})
@@ -173,7 +193,7 @@ local function sellPortal(parent: Instance, cf: CFrame, zone: string)
 	return m
 end
 
-local function zonePortal(parent: Instance, cf: CFrame, target: string, ring: Color3, swirl: Color3, title: string)
+local function zonePortal(parent: Instance, cf: CFrame, target: string, ring: Color3, swirl: Color3, title: string, from: string?)
 	cf = GF(cf)
 	local sub = nil
 	for _, z in require(game:GetService("ReplicatedStorage").Shared.Config.Economy).Zones do
@@ -181,9 +201,9 @@ local function zonePortal(parent: Instance, cf: CFrame, target: string, ring: Co
 			sub = `Level {z.level}  ·  {z.cost} coins`
 		end
 	end
-	local m = Decor.riftGate(parent, cf, 7, swirl, ring:Lerp(Color3.new(1, 1, 1), 0.4), ring:Lerp(Color3.fromRGB(70, 60, 80), 0.5), title, sub, target ~= "Meadow" and target or nil)
+	local m = Decor.riftGate(parent, cf, 7, swirl, ring:Lerp(Color3.new(1, 1, 1), 0.4), ring:Lerp(Color3.fromRGB(70, 60, 80), 0.5), title, sub, (target ~= "Meadow" and target ~= "Mines") and target or nil)
 	m.Name = target .. "Portal"
-	Kit.marker("ZonePortal", cf * CFrame.new(0, 4, 0), m, { "ZonePortal" }, { Target = target })
+	Kit.marker("ZonePortal", cf * CFrame.new(0, 4, 0), m, { "ZonePortal" }, { Target = target, From = from })
 	return m
 end
 
@@ -347,9 +367,9 @@ local function buildHub(world: Instance)
 	inner:SetAttribute("SpinAxis", "X")
 	inner:SetAttribute("SpinSpeed", 1.2)
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 130, 220)
-	light.Range = 60
-	light.Brightness = 2.5
+	light.Color = Color3.fromRGB(255, 170, 230)
+	light.Range = 40
+	light.Brightness = 1.4
 	light.Parent = swirl
 	local att = Instance.new("Attachment")
 	att.Parent = swirl
@@ -388,7 +408,20 @@ local function buildHub(world: Instance)
 			Material = Enum.Material.Slate,
 			Parent = plaza,
 		})
+		local gemMesh = Decor.riftModel("Gem")
+		if gemMesh then
+			local gm = gemMesh:FindFirstChildWhichIsA("MeshPart", true) :: MeshPart
+			gm.Parent = plaza
+			gemMesh:Destroy()
+			gm.Size *= 1.1
+			gm.CFrame = CFrame.new(p + Vector3.new(0, 13.4, 0))
+			gm.Color = Color3.fromRGB(120, 240, 255)
+			gm.Material = Enum.Material.Glass
+			gm.CanCollide = false
+			gm:SetAttribute("Bob", true)
+		end
 		local gem = Kit.part({
+			Transparency = gemMesh and 1 or 0,
 			Size = Vector3.new(2, 2, 2),
 			CFrame = CFrame.new(p + Vector3.new(0, ob and 12.6 or 12, 0)) * CFrame.Angles(math.pi / 4, a, math.pi / 4),
 			Color = Color3.fromRGB(120, 240, 255),
@@ -425,14 +458,53 @@ local function buildHub(world: Instance)
 	eggPedestal(f, Layout.hubFeature("MeadowEggs"), Color3.fromRGB(150, 225, 110), Color3.fromRGB(255, 240, 140), "MEADOW EGG", "Meadow", top)
 	sellPortal(f, faceCenter(Layout.hubFeature("Sell")), "Meadow")
 	zonePortal(f, faceCenter(Layout.hubFeature("CavernsPortal")), "Caverns", Color3.fromRGB(120, 200, 255), Color3.fromRGB(90, 190, 255), "CRYSTAL CAVERNS")
+	zonePortal(f, faceCenter(Layout.hubFeature("MinesPortal")), "Mines", Color3.fromRGB(255, 210, 120), Color3.fromRGB(120, 255, 190), "CRYSTAL MINES", "Hub")
 	zonePortal(f, faceCenter(Layout.hubFeature("VoidPortal")), "Void", Color3.fromRGB(220, 140, 255), Color3.fromRGB(170, 80, 255), "VOID SUMMIT")
 	-- title board
 	local boardPos = G(Layout.hubFeature("Board"))
 	Decor.clearGrass(boardPos, 6)
 	local board = Kit.model("TitleBoard", f)
 	local bcf = faceCenter(boardPos)
+	local boardMesh = Decor.riftModel("Signboard")
+	if boardMesh then
+		boardMesh:PivotTo(bcf * CFrame.Angles(0, math.pi, 0))
+		boardMesh.Parent = board
+		local panelPart: BasePart? = nil
+		for _, d in boardMesh:GetDescendants() do
+			if d:IsA("MeshPart") and d:GetAttribute("Tag") == "Accent" then
+				panelPart = d
+				d.Color = Color3.fromRGB(70, 48, 120)
+			end
+		end
+		local anchor = Kit.part({ Name = "Panel", Size = Vector3.new(16, 7.6, 0.2), CFrame = bcf * CFrame.new(0, 9.4, -0.75), Transparency = 1, CanCollide = false, CanQuery = false, Parent = board })
+		local sg2 = Instance.new("SurfaceGui")
+		sg2.Face = Enum.NormalId.Front
+		sg2.CanvasSize = Vector2.new(760, 360)
+		sg2.LightInfluence = 0
+		sg2.Parent = anchor
+		local logo = Instance.new("ImageLabel")
+		logo.BackgroundTransparency = 1
+		logo.Size = UDim2.fromScale(0.5, 0.62)
+		logo.Position = UDim2.fromScale(0.25, 0.02)
+		logo.ScaleType = Enum.ScaleType.Fit
+		logo.Image = require(ReplicatedStorage.Shared.Config.Icons).logo
+		logo.Parent = sg2
+		local tip = Instance.new("TextLabel")
+		tip.BackgroundTransparency = 1
+		tip.Position = UDim2.fromScale(0.05, 0.64)
+		tip.Size = UDim2.fromScale(0.9, 0.32)
+		tip.Font = Enum.Font.FredokaOne
+		tip.TextScaled = true
+		tip.TextWrapped = true
+		tip.Text = "Mine crystals  ·  Sell at portals  ·  Hatch creatures\nGrab Rift Cargo from the ring and run it home!"
+		tip.TextColor3 = Color3.new(1, 1, 1)
+		tip.Parent = sg2
+		local _ = panelPart
+	end
 	for side = -1, 1, 2 do
 		Kit.part({
+			Transparency = boardMesh and 1 or 0,
+			CanCollide = boardMesh == nil,
 			Size = Vector3.new(1.4, 14, 1.4),
 			CFrame = bcf * CFrame.new(side * 9, 7, 0),
 			Color = Color3.fromRGB(110, 76, 52),
@@ -441,7 +513,8 @@ local function buildHub(world: Instance)
 		})
 	end
 	local panel = Kit.part({
-		Name = "Panel",
+		Name = "PanelOld",
+		Transparency = boardMesh and 1 or 0,
 		Size = Vector3.new(19, 9, 0.8),
 		CFrame = bcf * CFrame.new(0, 9.5, 0),
 		Color = Color3.fromRGB(70, 48, 110),
@@ -453,6 +526,7 @@ local function buildHub(world: Instance)
 	sg.CanvasSize = Vector2.new(760, 360)
 	sg.LightInfluence = 0
 	sg.Parent = panel
+	sg.Enabled = boardMesh == nil
 	local title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
 	title.Size = UDim2.new(1, 0, 0.42, 0)
@@ -498,9 +572,8 @@ local function buildHub(world: Instance)
 	local cryst = ringPositions(top, 52, 98, 38, 10, rng, function(p)
 		return blocked(p, 0)
 	end)
-	for i, p in cryst do
-		crystalSpot(spots, p, (i % 5 == 0) and "MeadowBig" or "Meadow")
-	end
+	-- the hub stays a plaza: all Meadow crystals live in the Crystal Mines now
+	local _ = cryst
 
 	-- decoration: trees and blossoms along the rim, flowers and tufts everywhere free
 	local deco = Kit.folder("Deco", hub)
@@ -548,7 +621,7 @@ local function buildHub(world: Instance)
 	end
 	Decor.fenceArc(deco, c + Vector3.new(0, top.Y - c.Y, 0), Layout.HUB_R - 3, gaps, 0.09, G)
 	-- waterfalls over the rim, roots and glowing crystals below, drifting motes above
-	for _, deg in { 330, 120 } do
+	for _, deg in { 105, 255 } do
 		local a = math.rad(deg)
 		local edge = G(top + Layout.dir(a) * (Layout.HUB_R - 6))
 		Decor.waterfall(deco, edge, Layout.dir(a), 140, 7)
@@ -674,10 +747,168 @@ local function buildPlot(world: Instance, i: number)
 	end
 	-- three small crystal spots per plot (shared like all crystals)
 	local spots = Kit.folder("CrystalSpots", plot)
-	for _, off in { Vector3.new(-36, 0, -6), Vector3.new(36, 0, -6), Vector3.new(0, 0, 44) } do
-		crystalSpot(spots, (frame * CFrame.new(off)).Position, "Meadow")
+	local _ = spots
+	task.wait()
+end
+
+-- Crystal Mines (Meadow mining area) ------------------------------------------------------------
+
+local function mineEntrance(parent: Instance, cf: CFrame)
+	local m = Kit.model("MineEntrance", parent)
+	local wood = Color3.fromRGB(122, 84, 56)
+	-- dark tunnel mouth
+	Kit.part({ Name = "Dark", Size = Vector3.new(9, 9, 1), CFrame = cf * CFrame.new(0, 4.5, 1.2), Color = Color3.fromRGB(18, 14, 22), Material = Enum.Material.SmoothPlastic, Parent = m })
+	for side = -1, 1, 2 do
+		Kit.part({ Name = "Beam", Size = Vector3.new(1.2, 10, 1.2), CFrame = cf * CFrame.new(side * 5, 5, 0) * CFrame.Angles(0, 0, side * 0.04), Color = wood, Material = Enum.Material.Wood, Parent = m })
+	end
+	Kit.part({ Name = "Lintel", Size = Vector3.new(12, 1.4, 1.6), CFrame = cf * CFrame.new(0, 10.2, 0), Color = wood:Lerp(Color3.new(0, 0, 0), 0.15), Material = Enum.Material.Wood, Parent = m })
+	local sign = Kit.part({ Name = "Sign", Size = Vector3.new(5, 1.4, 0.3), CFrame = cf * CFrame.new(0, 11.6, -0.5) * CFrame.Angles(0, 0, 0.05), Color = Color3.fromRGB(170, 120, 72), Material = Enum.Material.WoodPlanks, Parent = m })
+	Kit.label(sign, "MINE", Vector2.new(4.5, 1.2), Vector3.new(0, 0, 0), Color3.fromRGB(255, 220, 140), 120)
+	for side = -1, 1, 2 do
+		local lantern = Kit.part({ Name = "Lantern", Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), CFrame = cf * CFrame.new(side * 5, 8, -1), Color = Color3.fromRGB(255, 200, 120), Material = Enum.Material.Neon, Transparency = 0.2, CanCollide = false, Parent = m })
+		local l = Instance.new("PointLight")
+		l.Color = Color3.fromRGB(255, 190, 120)
+		l.Range = 14
+		l.Brightness = 1
+		l.Parent = lantern
+	end
+	return m
+end
+
+local function rails(parent: Instance, from: Vector3, to: Vector3, rng: Random)
+	local m = Kit.model("Rails", parent)
+	local len = (to - from).Magnitude
+	local cf = CFrame.lookAt(from, to)
+	for side = -1, 1, 2 do
+		Kit.part({ Name = "Rail", Size = Vector3.new(0.35, 0.35, len), CFrame = cf * CFrame.new(side * 1.4, 0.4, -len / 2), Color = Color3.fromRGB(110, 104, 112), Material = Enum.Material.Metal, Parent = m })
+	end
+	for i = 0, math.floor(len / 2.2) do
+		Kit.part({ Name = "Sleeper", Size = Vector3.new(4, 0.3, 0.8), CFrame = cf * CFrame.new(0, 0.15, -i * 2.2) * CFrame.Angles(0, rng:NextNumber(-0.05, 0.05), 0), Color = Color3.fromRGB(110, 76, 50), Material = Enum.Material.Wood, Parent = m })
+	end
+	return m
+end
+
+local function mineCart(parent: Instance, cf: CFrame, gem: Color3)
+	local m = Kit.model("MineCart", parent)
+	local body = Color3.fromRGB(96, 84, 92)
+	Kit.part({ Name = "Body", Size = Vector3.new(3.4, 1.8, 4.6), CFrame = cf * CFrame.new(0, 1.6, 0), Color = body, Material = Enum.Material.Metal, Parent = m })
+	Kit.part({ Name = "Rim", Size = Vector3.new(3.7, 0.3, 4.9), CFrame = cf * CFrame.new(0, 2.55, 0), Color = Color3.fromRGB(150, 110, 70), Material = Enum.Material.Wood, Parent = m })
+	for x = -1, 1, 2 do
+		for z = -1, 1, 2 do
+			Kit.part({ Name = "Wheel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 1.2, 1.2), CFrame = cf * CFrame.new(x * 1.8, 0.6, z * 1.5), Color = Color3.fromRGB(50, 46, 54), Material = Enum.Material.Metal, Parent = m })
+		end
+	end
+	for i = 1, 6 do
+		Kit.part({ Name = "Load", Size = Vector3.new(0.7, 1.1, 0.7), CFrame = cf * CFrame.new((i % 3 - 1) * 0.9, 2.7, (i // 3 - 0.5) * 1.6) * CFrame.Angles(i, i * 2, 0.4), Color = gem, Material = Enum.Material.Glass, CanCollide = false, Parent = m })
+	end
+	return m
+end
+
+local function buildMines(world: Instance)
+	local z = Kit.folder("Mines", world)
+	local c = Layout.MINES
+	local R = Layout.MINES_R
+	local rng = Random.new(700)
+	Kit.island(c, R, { top = Enum.Material.Grass, under = Enum.Material.Rock, under2 = Enum.Material.Sandstone, seed = 701, depth = 120, hills = 0 })
+	Kit.floaters(c, R, 16, Enum.Material.Rock, 702)
+	task.wait()
+	local top = G(c + UP)
+	-- dusty quarry floor in the middle, meadow around it
+	Decor.clearGrass(top, R * 0.42, Enum.Material.Ground)
+	-- cliff walls around the back half (the side facing away from the arrival)
+	for i = 0, 26 do
+		local a = math.rad(-110 + i * (220 / 26))
+		local r = R * 0.93
+		local base = c + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local h = 34 + math.sin(i * 0.9) * 9 + rng:NextNumber(-4, 4)
+		local steps = math.floor(h / 4)
+		for k = 0, steps do
+			local mat = (k % 4 == 2) and Enum.Material.Sandstone or Enum.Material.Rock
+			terrain:FillBall(base + Vector3.new(rng:NextNumber(-2, 2), k * 4, rng:NextNumber(-2, 2)), 9 - k * 0.22, mat)
+		end
+		-- grassy cap with a tree now and then
+		local capPos = base + Vector3.new(0, steps * 4 + 3, 0)
+		terrain:FillBall(capPos, 7, Enum.Material.Grass)
+		if i % 3 == 1 then
+			task.wait()
+			Kit.tree(z, G(capPos + Vector3.new(0, 10, 0)) - Vector3.new(0, 0.5, 0), rng:NextNumber(0.9, 1.3), LEAF_MEADOW, rng)
+		end
+		if i % 3 == 0 then
+			task.wait()
+		end
 	end
 	task.wait()
+	local deco = Kit.folder("Deco", z)
+	-- mine entrances carved into the cliff, rails leading out of them
+	for _, deg in { -60, 0, 60 } do
+		local a = math.rad(deg)
+		local p = G(c + Vector3.new(math.cos(a) * (R * 0.78), 0, math.sin(a) * (R * 0.78)))
+		local cf = CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z))
+		mineEntrance(deco, cf)
+		local inner = G(c + Vector3.new(math.cos(a) * (R * 0.35), 0, math.sin(a) * (R * 0.35)))
+		rails(deco, p + (inner - p).Unit * 2, inner, rng)
+		mineCart(deco, CFrame.lookAt(inner, p) * CFrame.new(0, 0, -6), Color3.fromRGB(150, 255, 210))
+	end
+	-- earth paths from the arrival to the centre and to every shaft
+	local arrival = G(Layout.ZONE_SPAWN.Mines)
+	Decor.paintPath(arrival, top, 6, Enum.Material.Ground, rng)
+	for _, deg in { -60, 0, 60 } do
+		local a = math.rad(deg)
+		Decor.paintPath(top, G(c + Vector3.new(math.cos(a) * (R * 0.75), 0, math.sin(a) * (R * 0.75))), 5, Enum.Material.Ground, rng)
+	end
+	-- trees and bushes on the open (front) rim
+	for i = 1, 16 do
+		local a = math.rad(rng:NextNumber(115, 245))
+		local p = G(c + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(R * 0.7, R * 0.9))
+		if (Vector3.new(p.X, 0, p.Z) - Vector3.new(arrival.X, 0, arrival.Z)).Magnitude > 16 and (Vector3.new(p.X, 0, p.Z) - Vector3.new(Layout.ZONE_FEATURES.Mines.Portal.X, 0, Layout.ZONE_FEATURES.Mines.Portal.Z)).Magnitude > 16 then
+			if i % 3 == 0 then
+				Decor.bush(deco, p, rng:NextNumber(0.9, 1.3), rng, nil)
+			else
+				Kit.tree(deco, p - Vector3.new(0, 0.5, 0), rng:NextNumber(0.9, 1.25), LEAF_MEADOW, rng)
+			end
+		end
+	end
+	Decor.grassField(deco, top, R * 0.45, R * 0.9, 90, rng, function()
+		return false
+	end, G)
+	-- lanterns and crates along the floor
+	for i = 1, 14 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local p = G(c + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(20, R * 0.7))
+		if i % 2 == 0 then
+			Kit.lamp(deco, p, Color3.fromRGB(255, 205, 140))
+		else
+			Kit.place(rng:NextNumber() < 0.5 and "Crate" or "Barrel", deco, p, 3, rng)
+		end
+	end
+	for i = 1, 30 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local p = G(c + Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(10, R * 0.75))
+		Kit.rock(deco, p, rng:NextNumber(1, 2.2), Color3.fromRGB(160, 140, 126), rng)
+	end
+	Decor.underside(deco, c, R, rng, Color3.fromRGB(150, 255, 210))
+	Decor.waterfall(deco, G(c + Vector3.new(0, 0, R - 6)), Vector3.new(0, 0, 1), 120, 6)
+	Decor.motes(deco, top + Vector3.new(0, 8, 0), Vector3.new(150, 14, 150), Color3.fromRGB(180, 255, 220), 14)
+	-- stations
+	local feats = Layout.ZONE_FEATURES.Mines
+	local function faceIn(p: Vector3): CFrame
+		return CFrame.lookAt(p, Vector3.new(top.X, p.Y, top.Z))
+	end
+	sellPortal(z, faceIn(feats.Sell), "Meadow")
+	zonePortal(z, faceIn(feats.Portal), "Meadow", Color3.fromRGB(110, 160, 90), Color3.fromRGB(140, 255, 140), "BACK TO HUB", "Mines")
+	-- the crystal fields
+	local spots = Kit.folder("CrystalSpots", z)
+	local blockers = { feats.Sell, feats.Portal, Layout.ZONE_SPAWN.Mines }
+	for i, p in ringPositions(top, 8, R * 0.72, 46, 8.5, rng, function(p)
+		for _, q in blockers do
+			if (Vector3.new(q.X, 0, q.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude < 15 then
+				return true
+			end
+		end
+		return false
+	end) do
+		crystalSpot(spots, p, (i % 5 == 0) and "MeadowBig" or "Meadow")
+	end
 end
 
 -- Crystal Caverns ---------------------------------------------------------------------------
@@ -767,7 +998,7 @@ local function buildCaverns(world: Instance)
 	end
 	sellPortal(z, faceIn(feats.Sell), "Caverns")
 	eggPedestal(z, feats.Eggs, Color3.fromRGB(110, 190, 255), Color3.fromRGB(210, 150, 255), "CRYSTAL EGG", "Crystal")
-	zonePortal(z, faceIn(feats.Portal), "Meadow", Color3.fromRGB(110, 160, 90), Color3.fromRGB(140, 255, 140), "BACK TO HUB")
+	zonePortal(z, faceIn(feats.Portal), "Meadow", Color3.fromRGB(110, 160, 90), Color3.fromRGB(140, 255, 140), "BACK TO HUB", "Caverns")
 	local spots = Kit.folder("CrystalSpots", z)
 	local blockers = { feats.Sell, feats.Eggs, feats.Portal, Layout.ZONE_SPAWN.Caverns }
 	local cryst = ringPositions(top, 8, 62, 32, 10, rng, function(p)
@@ -840,7 +1071,7 @@ local function buildVoid(world: Instance)
 	end
 	sellPortal(z, faceIn(feats.Sell), "Void")
 	eggPedestal(z, feats.Eggs, Color3.fromRGB(70, 40, 120), Color3.fromRGB(200, 90, 255), "VOID EGG", "Void")
-	zonePortal(z, faceIn(feats.Portal), "Meadow", Color3.fromRGB(110, 160, 90), Color3.fromRGB(140, 255, 140), "BACK TO HUB")
+	zonePortal(z, faceIn(feats.Portal), "Meadow", Color3.fromRGB(110, 160, 90), Color3.fromRGB(140, 255, 140), "BACK TO HUB", "Void")
 	local blockers = { feats.Sell, feats.Eggs, feats.Portal, Layout.ZONE_SPAWN.Void }
 	for i, p in ringPositions(top, 6, 50, 18, 10, rng, function(p)
 		for _, q in blockers do
@@ -869,6 +1100,7 @@ return function(): Instance
 	for i = 1, Layout.PLOT_COUNT do
 		buildPlot(world, i)
 	end
+	buildMines(world)
 	buildCaverns(world)
 	buildVoid(world)
 	return world

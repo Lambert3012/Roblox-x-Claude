@@ -141,10 +141,15 @@ end
 -- Small floating rock chunks around an island for depth.
 function Kit.floaters(center: Vector3, radius: number, count: number, mat: Enum.Material, seed: number)
 	local rng = Random.new(seed)
+	local Layout = require(game:GetService("ReplicatedStorage").Shared.Layout)
 	for i = 1, count do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local r = radius + rng:NextNumber(12, 45)
 		local p = center + Vector3.new(math.cos(a) * r, rng:NextNumber(-40, 10), math.sin(a) * r)
+		-- never inside a bridge corridor (players walk there)
+		if Layout.nearBridge(p, 22) then
+			continue
+		end
 		local s = rng:NextNumber(2.5, 7)
 		terrain:FillBall(p, s, mat)
 		terrain:FillBall(p - Vector3.new(0, s * 0.8, 0), s * 0.6, mat)

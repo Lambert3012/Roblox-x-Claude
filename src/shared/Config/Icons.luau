@@ -28,6 +28,13 @@ local ui = {
 	nav_pets = 122881227043988,
 	nav_rebirth = 90489071626116,
 	nav_upgrade = 115615726240748,
+	hud_coins = 110331818323782,
+	hud_gems = 101877735056400,
+	hud_level = 122792744948292,
+	hud_quest = 73606506427003,
+	hud_gear = 93165350596534,
+	hud_btn_orange = 127435893461550,
+	hud_btn_grey = 139844345386518,
 }
 
 local Icons = {}

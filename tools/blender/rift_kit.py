@@ -246,6 +246,48 @@ def asset_pick():
     save("RiftPick")
 
 
+def asset_pick2():
+    g = {"Pick_Wood": [], "Pick_Grip": [], "Pick_Gold": [], "Pick_Crystal": [], "Pick_Gem": [], "Pick_Dark": []}
+    # handle: slightly tapered, gently curved
+    g["Pick_Wood"].append(tube([Vector((0, 0, 0)), Vector((0.08, 0, 2.0)), Vector((0, 0, 4.1))], [0.2, 0.19, 0.17], "Handle"))
+    # leather wrap: a spiral of small tori around the lower handle
+    for k in range(9):
+        g["Pick_Grip"].append(smooth(torus(0.23, 0.065, (0.01 * k, 0, 0.35 + k * 0.17), rot=(0.3, 0, k * 0.4), seg=24, mseg=8)))
+    # pommel: gold cap + gem
+    g["Pick_Gold"].append(smooth(cyl(0.3, 0.3, (0, 0, -0.05), verts=24), bevel=0.08))
+    g["Pick_Gem"].append(gem(0.2, (0, 0, -0.35), rot=(math.pi, 0, 0), stretch=1.8))
+    # head mount: gold block with side spikes and a socket
+    g["Pick_Gold"].append(box((0.95, 0.75, 0.9), (0, 0, 4.05), bevel=0.18))
+    g["Pick_Dark"].append(box((0.6, 0.8, 0.95), (0, 0, 4.05), bevel=0.12))
+    for side in (-1, 1):
+        g["Pick_Gold"].append(smooth(cyl(0.16, 0.6, (0, side * 0.5, 4.05), rot=(math.pi / 2, 0, 0), verts=12, r2=0.02)))
+    # twin crystal blades: chains of faceted crystals curving down to sharp tips
+    for side in (-1, 1):
+        prev = Vector((side * 0.45, 0, 4.15))
+        for k in range(4):
+            t = (k + 1) / 4
+            p = Vector((side * (0.45 + 1.9 * t), 0, 4.15 + math.sin(t * math.pi) * 0.45 - t * t * 0.9))
+            d = (p - prev)
+            r = 0.34 * (1 - t * 0.7)
+            bpy.ops.mesh.primitive_cone_add(radius1=r, radius2=r * 0.55, depth=d.length * 1.15, location=(prev + p) / 2, vertices=6)
+            seg = active()
+            seg.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+            sb = seg.modifiers.new("Bevel", "BEVEL")
+            sb.width = r * 0.15
+            sb.segments = 2
+            g["Pick_Crystal"].append(seg)
+            prev = p
+        tip_dir = Vector((side * 0.6, 0, -0.8)).normalized()
+        bpy.ops.mesh.primitive_cone_add(radius1=0.12, radius2=0.0, depth=0.7, location=prev + tip_dir * 0.3, vertices=6)
+        tip = active()
+        tip.rotation_euler = tip_dir.to_track_quat("Z", "Y").to_euler()
+        g["Pick_Crystal"].append(tip)
+    # glowing core gem on the front of the mount
+    g["Pick_Gem"].append(gem(0.28, (0, -0.5, 4.0), rot=(math.pi / 2, 0, 0), stretch=1.6))
+    finalize(g)
+    save("RiftPick")
+
+
 def asset_gem():
     g = {"Gem_Crystal": [gem(1.0, (0, 0, 0), stretch=1.5)]}
     finalize(g)
@@ -598,7 +640,27 @@ def asset_stall():
     save("Stall")
 
 
+def asset_egg():
+    g = {"Egg_Accent": [], "Egg_Gold": [], "Egg_Crystal": []}
+    body = sphere(1.0, (0, 0, 1.25), scale=(0.95, 0.95, 1.25), seg=48)
+    # slightly narrower top for a real egg silhouette
+    for v in body.data.vertices:
+        if v.co.z > 0:
+            f = 1 - 0.16 * (v.co.z / 1.25)
+            v.co.x *= f
+            v.co.y *= f
+    g["Egg_Accent"].append(smooth(body))
+    g["Egg_Gold"].append(smooth(torus(0.97, 0.09, (0, 0, 1.05), seg=64, mseg=10)))
+    for i in range(3):
+        a = i / 3 * math.pi * 2
+        g["Egg_Crystal"].append(gem(0.16, (math.cos(a) * 0.38, math.sin(a) * 0.38, 2.42), rot=(math.cos(a) * 0.5, math.sin(a) * 0.5, 0), stretch=2.4))
+    g["Egg_Crystal"].append(gem(0.2, (0, 0, 2.55), stretch=2.6))
+    finalize(g)
+    save("EggMesh")
+
+
 ASSETS = {
+    "EggMesh": asset_egg,
     "RiftRing": asset_rift_ring,
     "Altar": asset_altar,
     "Obelisk": asset_obelisk,
@@ -611,7 +673,7 @@ ASSETS = {
     "SellPortal": asset_sell_portal,
     "CoinOrbit": asset_coin_orbit,
     "RiftGate": asset_rift_gate,
-    "RiftPick": asset_pick,
+    "RiftPick": asset_pick2,
     "Gem": asset_gem,
     "Extractor": asset_extractor,
     "ExtractorDrill": asset_drill,

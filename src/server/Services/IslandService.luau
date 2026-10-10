@@ -135,8 +135,24 @@ local function incubatorMesh(parent: Instance, cf: CFrame, level: number, plot: 
 	local eggs = level >= 3 and 3 or 1
 	for i = 1, eggs do
 		local x = eggs == 1 and 0 or (i - 2) * 1.9
-		local e = part(m, { Name = "Egg", Shape = Enum.PartType.Ball, Size = Vector3.new(1.7, 2.2, 1.7), CFrame = cf * CFrame.new(x, 3.2, 0), Color = Color3.fromRGB(255, 236, 214), Material = Enum.Material.SmoothPlastic, CanCollide = false })
-		e:SetAttribute("Bob", true)
+		local em = kitModel("EggMesh")
+		if em then
+			em:ScaleTo(0.75)
+			em:PivotTo(cf * CFrame.new(x, 2.1, 0))
+			for _, d in em:GetDescendants() do
+				if d:IsA("MeshPart") then
+					d.CanCollide = false
+					if d:GetAttribute("Tag") == "Accent" then
+						d.Color = Color3.fromRGB(255, 240, 220)
+					end
+					d:SetAttribute("Bob", true)
+				end
+			end
+			em.Parent = m
+		else
+			local e = part(m, { Name = "Egg", Shape = Enum.PartType.Ball, Size = Vector3.new(1.7, 2.2, 1.7), CFrame = cf * CFrame.new(x, 3.2, 0), Color = Color3.fromRGB(255, 236, 214), Material = Enum.Material.SmoothPlastic, CanCollide = false })
+			e:SetAttribute("Bob", true)
+		end
 	end
 	local base = anchorPart(m, cf * CFrame.new(0, 1, 0), "Base")
 	local l = Instance.new("PointLight")
@@ -533,7 +549,10 @@ end
 function IslandService.homeCFrame(player: Player): CFrame
 	local plot = playerPlot[player]
 	if plot and spawns[plot] then
-		return spawns[plot].CFrame + Vector3.new(0, 4, 0)
+		-- spawn plates are rotated cylinders: use only their position, face the hub upright
+		local pos = spawns[plot].Position + Vector3.new(0, 4, 0)
+		local hub = Layout.HUB
+		return CFrame.lookAt(pos, Vector3.new(hub.X, pos.Y, hub.Z))
 	end
 	return CFrame.new(Layout.HUB + Vector3.new(0, 12, 0))
 end
@@ -541,7 +560,10 @@ end
 function IslandService.teleport(player: Player, cf: CFrame, zone: string)
 	local char = player.Character
 	if char then
-		char:PivotTo(cf)
+		-- keep characters upright no matter what rotation the target carries
+		local look = cf.LookVector * Vector3.new(1, 0, 1)
+		local upright = look.Magnitude > 0.01 and CFrame.lookAt(cf.Position, cf.Position + look) or CFrame.new(cf.Position)
+		char:PivotTo(upright)
 		local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if root then
 			root.AssemblyLinearVelocity = Vector3.zero
@@ -550,7 +572,7 @@ function IslandService.teleport(player: Player, cf: CFrame, zone: string)
 	player:SetAttribute("Zone", zone)
 end
 
-local portals: { { pos: Vector3, target: string } } = {}
+local portals: { { pos: Vector3, target: string, from: string? } } = {}
 
 local function zoneArrival(target: string): CFrame
 	local p = Layout.ZONE_SPAWN[target]
@@ -572,20 +594,27 @@ function IslandService.travel(player: Player, target: any): (boolean, string)
 		return false, "Loading"
 	end
 	if target == "Home" then
+		player:SetAttribute("Area", nil)
 		IslandService.teleport(player, IslandService.homeCFrame(player), "Meadow")
 		return true, "ok"
 	end
-	local near = false
+	local near: { pos: Vector3, target: string, from: string? }? = nil
 	for _, p in portals do
 		if p.target == target and Guard.near(player, p.pos, 18) then
-			near = true
+			near = p
 		end
 	end
 	if not near then
 		return false, "Walk to the portal first"
 	end
+	if target == "Mines" then
+		IslandService.teleport(player, CFrame.lookAt(Layout.ZONE_SPAWN.Mines, Layout.MINES + Vector3.new(0, Layout.ZONE_SPAWN.Mines.Y - Layout.MINES.Y, 0)), "Meadow")
+		player:SetAttribute("Area", "Mines")
+		return true, "ok"
+	end
 	if target == "Meadow" then
-		local from = player:GetAttribute("Zone") == "Void" and "VoidPortal" or "CavernsPortal"
+		player:SetAttribute("Area", nil)
+		local from = (near.from or "Caverns") .. "Portal"
 		local p = Layout.hubFeature(from)
 		local hub = Layout.HUB
 		-- arrive a few studs in front of the portal, towards the hub center
@@ -642,7 +671,7 @@ function IslandService.start()
 		spawns[i] = plotFolder(i):FindFirstChild("Spawn") :: SpawnLocation
 	end
 	for _, m in CollectionService:GetTagged("ZonePortal") do
-		table.insert(portals, { pos = (m :: BasePart).Position, target = m:GetAttribute("Target") })
+		table.insert(portals, { pos = (m :: BasePart).Position, target = m:GetAttribute("Target"), from = m:GetAttribute("From") })
 	end
 	Remotes.get("Travel").OnServerInvoke = IslandService.travel
 

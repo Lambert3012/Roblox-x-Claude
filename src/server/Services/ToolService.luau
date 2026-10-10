@@ -34,6 +34,7 @@ local function meshPick(): Tool?
 		return nil
 	end
 	local model = src:Clone() :: Model
+	model:ScaleTo(0.72)
 	local handle: MeshPart? = nil
 	for _, p in model:GetDescendants() do
 		if p:IsA("MeshPart") and p:GetAttribute("Tag") == "Wood" then

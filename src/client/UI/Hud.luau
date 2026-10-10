@@ -243,32 +243,65 @@ function Hud.build()
 	rescale()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 
+	-- painted HUD art (Figma UI kit); values are drawn on top
+	local function art(name: string, size: UDim2, pos: UDim2, anchor: Vector2?, parent: Instance?): ImageLabel
+		return new("ImageLabel", { Name = name, Size = size, Position = pos, AnchorPoint = anchor or Vector2.zero, BackgroundTransparency = 1, Image = Theme.Icons[name], ScaleType = Enum.ScaleType.Fit, Parent = parent or gui })
+	end
+	local function valueText(parent: Instance, x0: number, x1: number, y0: number, y1: number, color: Color3?, size: number?): TextLabel
+		return Theme.text({ Size = UDim2.fromScale(x1 - x0, y1 - y0), Position = UDim2.fromScale(x0, y0), Text = "", TextColor3 = color or C.white, TextXAlignment = Enum.TextXAlignment.Left, Stroke = 3, MaxSize = size or 34, ZIndex = 4, Parent = parent })
+	end
+	-- fill bar clipped inside an art slot (scale coords of the art image)
+	local function slotFill(parent: Instance, x0: number, x1: number, y0: number, y1: number, a: Color3, b: Color3): Frame
+		local slot = new("Frame", { Name = "Slot", Size = UDim2.fromScale(x1 - x0, y1 - y0), Position = UDim2.fromScale(x0, y0), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2, Parent = parent })
+		Theme.corner(100).Parent = slot
+		local fill = new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = a, ZIndex = 2, Parent = slot })
+		Theme.corner(100).Parent = fill
+		Theme.gradient(Theme.lighter(a, 0.2), b, 0).Parent = fill
+		local sh = new("Frame", { Size = UDim2.new(1, -6, 0.4, 0), Position = UDim2.fromOffset(3, 2), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.6, ZIndex = 3, Parent = fill })
+		Theme.corner(100).Parent = sh
+		return fill
+	end
+
 	-- top left: coins + backpack
-	local coinPill, coinIcon = pill(gui, "Coins", UDim2.fromOffset(18, 14), 250, "coin")
+	local coinPill = art("hud_coins", UDim2.fromOffset(300, 79), UDim2.fromOffset(14, 10))
 	refs.coinPill = coinPill
-	refs.coinIcon = coinIcon
-	refs.coins = Theme.text({ Size = UDim2.new(1, -78, 1, -12), Position = UDim2.fromOffset(68, 6), Text = "0", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Color3.fromRGB(255, 226, 110), Stroke = 2.5, MaxSize = 34, ZIndex = 4, Parent = coinPill })
-	local bag = pill(gui, "Bag", UDim2.fromOffset(18, 78), 290, "gem")
+	refs.coinIcon = new("Frame", { Size = UDim2.fromScale(0.26, 1), BackgroundTransparency = 1, Parent = coinPill })
+	refs.coins = valueText(coinPill, 0.26, 0.76, 0.2, 0.8, Color3.fromRGB(255, 226, 110))
+	local plus = new("TextButton", { Size = UDim2.fromScale(0.18, 0.7), Position = UDim2.fromScale(0.8, 0.15), BackgroundTransparency = 1, Text = "", Parent = coinPill })
+	plus.Activated:Connect(function()
+		if Hud.menuOpener then
+			Hud.menuOpener("Upgrades")
+		end
+	end)
+	local bag = art("hud_gems", UDim2.fromOffset(300, 90), UDim2.fromOffset(14, 86))
 	refs.bag = bag
-	refs.bagText = Theme.text({ Size = UDim2.new(1, -86, 0, 24), Position = UDim2.fromOffset(68, 5), Text = "0 / 50", TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.2, MaxSize = 22, ZIndex = 4, Parent = bag })
-	refs.bagFill = Theme.bar(bag, UDim2.new(1, -90, 0, 14), UDim2.new(0, 68, 1, -20), Color3.fromRGB(100, 225, 255), Color3.fromRGB(80, 140, 255))
+	refs.bagFill = slotFill(bag, 0.16, 0.97, 0.2, 0.74, Color3.fromRGB(90, 220, 255), Color3.fromRGB(70, 130, 255))
+	refs.bagFill.BackgroundTransparency = 0.25
+	refs.bagText = valueText(bag, 0.25, 0.95, 0.2, 0.74, nil, 30)
 
 	-- top right: level + zone + settings
-	local lvl, star = pill(gui, "Level", UDim2.new(1, -18, 0, 14), 270, "star")
-	lvl.AnchorPoint = Vector2.new(1, 0)
-	refs.level = Theme.text({ Size = UDim2.fromOffset(40, 34), Position = UDim2.fromOffset(7, 10), Text = "1", Stroke = 2.5, MaxSize = 28, ZIndex = 5, Parent = lvl })
-	refs.xpText = Theme.text({ Size = UDim2.new(1, -86, 0, 22), Position = UDim2.fromOffset(68, 5), Text = "Level 1", TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.2, MaxSize = 20, ZIndex = 4, Parent = lvl })
-	refs.xpFill = Theme.bar(lvl, UDim2.new(1, -90, 0, 14), UDim2.new(0, 68, 1, -20), Color3.fromRGB(255, 120, 210), Color3.fromRGB(150, 90, 255))
-	refs.star = star
-	local zoneChip = Theme.glass({ Size = UDim2.fromOffset(200, 34), Position = UDim2.new(1, -78, 0, 80), AnchorPoint = Vector2.new(1, 0), Radius = 17, Parent = gui })
+	local lvl = art("hud_level", UDim2.fromOffset(320, 86), UDim2.new(1, -14, 0, 10), Vector2.new(1, 0))
+	refs.level = Theme.text({ Size = UDim2.fromScale(0.13, 0.5), Position = UDim2.fromScale(0.02, 0.3), Text = "1", Stroke = 3, MaxSize = 30, ZIndex = 5, Parent = lvl })
+	refs.xpFill = slotFill(lvl, 0.18, 0.955, 0.32, 0.7, Color3.fromRGB(255, 120, 210), Color3.fromRGB(150, 90, 255))
+	refs.xpText = Theme.text({ Size = UDim2.fromScale(0.74, 0.36), Position = UDim2.fromScale(0.2, 0.33), Text = "Level 1", Stroke = 2.4, MaxSize = 22, ZIndex = 5, Parent = lvl })
+	refs.star = lvl
+	local zoneChip = Theme.glass({ Size = UDim2.fromOffset(210, 36), Position = UDim2.new(1, -84, 0, 98), AnchorPoint = Vector2.new(1, 0), Radius = 18, Parent = gui })
 	refs.zone = Theme.text({ Size = UDim2.new(1, -20, 1, -8), Position = UDim2.fromOffset(10, 4), Text = "Meadow Isles", Stroke = 2, MaxSize = 20, Parent = zoneChip })
-	local settings = Theme.button({ Name = "Settings", Size = UDim2.fromOffset(52, 56), Position = UDim2.new(1, -18, 0, 74), AnchorPoint = Vector2.new(1, 0), Color = Color3.fromRGB(120, 112, 160), Radius = 26, Lip = 4, Parent = gui }, function()
+	local settings = new("ImageButton", { Name = "Settings", Size = UDim2.fromOffset(62, 62), Position = UDim2.new(1, -16, 0, 90), AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, Image = Theme.Icons.hud_gear, Parent = gui })
+	local gs = new("UIScale", { Parent = settings })
+	settings.MouseEnter:Connect(function()
+		Theme.tween(gs, 0.2, { Scale = 1.1 }, Enum.EasingStyle.Back)
+		Theme.tween(settings, 0.5, { Rotation = 60 }, Enum.EasingStyle.Back)
+	end)
+	settings.MouseLeave:Connect(function()
+		Theme.tween(gs, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+		Theme.tween(settings, 0.5, { Rotation = 0 }, Enum.EasingStyle.Back)
+	end)
+	settings.Activated:Connect(function()
 		if Hud.menuOpener then
 			Hud.menuOpener("Settings")
 		end
 	end)
-	Theme.buttonLabel(settings).Visible = false
-	Theme.icon("settings", UDim2.fromOffset(38, 38), settings:FindFirstChild("Face"), { Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 3 })
 
 	-- bottom navigation
 	local nav = new("Frame", { Name = "Nav", Size = UDim2.fromOffset(6 * 106, 104), Position = UDim2.new(0.5, 0, 1, -12), AnchorPoint = Vector2.new(0.5, 1), BackgroundTransparency = 1, Parent = gui })
@@ -281,48 +314,64 @@ function Hud.build()
 	navButton(nav, "Rebirth", "Rebirth", C.purple, "rebirth", 6)
 
 	-- right side: auto mine + home
-	local side = new("Frame", { Name = "Side", Size = UDim2.fromOffset(150, 150), Position = UDim2.new(1, -18, 0.5, 30), AnchorPoint = Vector2.new(1, 0.5), BackgroundTransparency = 1, Parent = gui })
+	local side = new("Frame", { Name = "Side", Size = UDim2.fromOffset(170, 150), Position = UDim2.new(1, -18, 0.5, 30), AnchorPoint = Vector2.new(1, 0.5), BackgroundTransparency = 1, Parent = gui })
 	Theme.list(Enum.FillDirection.Vertical, 12, Enum.HorizontalAlignment.Right).Parent = side
-	local function sideButton(name: string, text: string, color: Color3, icon: string, order: number, onClick: () -> ()): TextButton
-		local b = Theme.button({ Name = name, Size = UDim2.fromOffset(150, 64), Color = color, Radius = 18, LayoutOrder = order, Parent = side }, onClick)
-		local face = b:FindFirstChild("Face") :: Frame
-		local label = Theme.buttonLabel(b)
-		label.Size = UDim2.new(1, -62, 1, -14)
-		label.Position = UDim2.new(0, 56, 0.5, 0)
-		label.AnchorPoint = Vector2.new(0, 0.5)
-		label.TextXAlignment = Enum.TextXAlignment.Left
-		label.Text = text
-		Theme.icon(icon, UDim2.fromOffset(52, 52), face, { Position = UDim2.new(0, 4, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), ZIndex = 3 })
+	local function sideButton(name: string, text: string, base: string, icon: string, order: number, onClick: () -> ()): ImageButton
+		local b = new("ImageButton", { Name = name, Size = UDim2.fromOffset(170, 62), BackgroundTransparency = 1, Image = Theme.Icons[base], LayoutOrder = order, Parent = side })
+		local sc = new("UIScale", { Parent = b })
+		Theme.icon(icon, UDim2.fromOffset(54, 54), b, { Position = UDim2.new(0, 6, 0.5, -2), AnchorPoint = Vector2.new(0, 0.5), ZIndex = 3 })
+		local label = Theme.text({ Name = "Label", Size = UDim2.new(1, -74, 0.62, 0), Position = UDim2.new(0, 62, 0.5, -3), AnchorPoint = Vector2.new(0, 0.5), Text = text, TextXAlignment = Enum.TextXAlignment.Left, Stroke = 3, MaxSize = 28, ZIndex = 3, Parent = b })
+		b.MouseEnter:Connect(function()
+			Theme.tween(sc, 0.2, { Scale = 1.06 }, Enum.EasingStyle.Back)
+		end)
+		b.MouseLeave:Connect(function()
+			Theme.tween(sc, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+		end)
+		b.MouseButton1Down:Connect(function()
+			Theme.tween(sc, 0.07, { Scale = 0.93 }, Enum.EasingStyle.Quad)
+		end)
+		b.MouseButton1Up:Connect(function()
+			Theme.tween(sc, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+		end)
+		b.Activated:Connect(onClick)
+		local _ = label
 		return b
 	end
-	local auto: TextButton
-	auto = sideButton("Auto", "AUTO", Color3.fromRGB(130, 122, 168), "auto", 1, function()
+	local auto: ImageButton
+	auto = sideButton("Auto", "AUTO", "hud_btn_grey", "auto", 1, function()
 		Hud.autoMine = not Hud.autoMine
-		Theme.setButton(auto, Hud.autoMine and "AUTO ON" or "AUTO", Hud.autoMine and C.green or Color3.fromRGB(130, 122, 168))
+		;(auto:FindFirstChild("Label") :: TextLabel).Text = Hud.autoMine and "AUTO ON" or "AUTO"
+		auto.ImageColor3 = Hud.autoMine and Color3.fromRGB(150, 255, 150) or Color3.new(1, 1, 1)
 		pop(auto, 1.1)
 		for _, fn in autoChanged do
 			fn(Hud.autoMine)
 		end
 	end)
-	sideButton("Home", "HOME", C.orange, "home", 2, function()
+	sideButton("Home", "HOME", "hud_btn_orange", "home", 2, function()
 		State.call("Travel", "Home")
 	end)
 
-	-- left side: quest tracker
-	local quest = Theme.glass({ Name = "Quest", Size = UDim2.fromOffset(300, 124), Position = UDim2.new(0, 18, 0.5, -10), AnchorPoint = Vector2.new(0, 0.5), Radius = 20, Parent = gui })
-	Theme.icon("quest", UDim2.fromOffset(48, 48), quest, { Position = UDim2.fromOffset(-10, -14), ZIndex = 3 })
-	Theme.text({ Size = UDim2.fromOffset(150, 24), Position = UDim2.fromOffset(42, 8), Text = "QUEST", TextColor3 = C.coin, TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2, MaxSize = 20, Parent = quest })
-	local reward = new("Frame", { Size = UDim2.fromOffset(110, 26), Position = UDim2.new(1, -10, 0, 8), AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = Color3.fromRGB(255, 208, 70), BackgroundTransparency = 0.8, Parent = quest })
-	Theme.corner(13).Parent = reward
-	Theme.icon("coin", UDim2.fromOffset(24, 24), reward, { Position = UDim2.fromOffset(4, 1) })
-	refs.questReward = Theme.text({ Size = UDim2.new(1, -34, 1, -6), Position = UDim2.fromOffset(30, 3), Text = "", TextColor3 = Color3.fromRGB(255, 226, 110), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 1.8, MaxSize = 17, Parent = reward })
-	refs.questText = Theme.text({ Size = UDim2.new(1, -24, 0, 44), Position = UDim2.fromOffset(14, 38), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 19, Parent = quest })
-	refs.questFill = Theme.bar(quest, UDim2.new(1, -28, 0, 18), UDim2.new(0, 14, 1, -28), Color3.fromRGB(255, 214, 90), Color3.fromRGB(255, 150, 60))
-	refs.questProg = Theme.text({ Size = UDim2.new(1, -28, 0, 18), Position = UDim2.new(0, 14, 1, -28), Text = "", Stroke = 1.6, MaxSize = 14, ZIndex = 5, Parent = quest })
+	-- left side: quest scroll
+	local quest = art("hud_quest", UDim2.fromOffset(236, 279), UDim2.new(0, 14, 0.5, -30), Vector2.new(0, 0.5))
+	quest.Name = "Quest"
+	local paper = new("Frame", { Name = "Paper", Size = UDim2.fromScale(0.72, 0.7), Position = UDim2.fromScale(0.13, 0.12), BackgroundTransparency = 1, Parent = quest })
+	Theme.text({ Size = UDim2.fromScale(1, 0.16), Position = UDim2.fromScale(0, 0.02), Text = "QUEST", TextColor3 = Color3.fromRGB(190, 60, 50), Stroke = 2, MaxSize = 26, Parent = paper })
+	local ink = Color3.fromRGB(78, 52, 36)
+	refs.questText = Theme.text({ Size = UDim2.fromScale(1, 0.36), Position = UDim2.fromScale(0, 0.2), Text = "", TextColor3 = ink, TextWrapped = true, Font = Theme.FONT, MaxSize = 21, Parent = paper })
+	local qbar = new("Frame", { Size = UDim2.fromScale(1, 0.12), Position = UDim2.fromScale(0, 0.6), BackgroundColor3 = Color3.fromRGB(120, 86, 60), Parent = paper })
+	Theme.corner(100).Parent = qbar
+	Theme.stroke(2, Color3.fromRGB(78, 52, 36)).Parent = qbar
+	refs.questFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(255, 196, 60), Parent = qbar })
+	Theme.corner(100).Parent = refs.questFill
+	Theme.gradient(Color3.fromRGB(255, 226, 110), Color3.fromRGB(255, 150, 40), 0).Parent = refs.questFill
+	refs.questProg = Theme.text({ Size = UDim2.fromScale(1, 1), Text = "", Stroke = 1.8, MaxSize = 14, ZIndex = 3, Parent = qbar })
+	local reward = new("Frame", { Size = UDim2.fromScale(1, 0.16), Position = UDim2.fromScale(0, 0.78), BackgroundTransparency = 1, Parent = paper })
+	Theme.icon("coin", UDim2.fromScale(0.2, 1), reward, { Position = UDim2.fromScale(0.18, 0) })
+	refs.questReward = Theme.text({ Size = UDim2.fromScale(0.6, 1), Position = UDim2.fromScale(0.38, 0), Text = "", TextColor3 = Color3.fromRGB(214, 140, 20), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 1.5, MaxSize = 20, Parent = reward })
 	refs.quest = quest
 
 	-- rift event panel (filled by the heist controller)
-	local rift = Theme.glass({ Name = "Rift", Size = UDim2.fromOffset(300, 78), Position = UDim2.new(0, 18, 0.5, 66), Color = Color3.fromRGB(110, 40, 130), Radius = 20, Parent = gui })
+	local rift = Theme.glass({ Name = "Rift", Size = UDim2.fromOffset(300, 78), Position = UDim2.new(0, 18, 0.5, 124), Color = Color3.fromRGB(110, 40, 130), Radius = 20, Parent = gui })
 	rift.Visible = false
 	Theme.icon("rebirth", UDim2.fromOffset(44, 44), rift, { Position = UDim2.fromOffset(-8, -10), ZIndex = 3 })
 	refs.riftTitle = Theme.text({ Size = UDim2.new(1, -54, 0, 26), Position = UDim2.fromOffset(42, 8), Text = "RIFT DELIVERY", TextColor3 = Color3.fromRGB(255, 160, 230), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2, MaxSize = 22, Parent = rift })
@@ -556,14 +605,20 @@ function Hud.start()
 	State.onFx("Rebirthed", function(p)
 		Hud.banner("REBIRTH!", `+{p.points} rebirth points`, C.purple, "rebirth")
 	end)
-	player:GetAttributeChangedSignal("Zone"):Connect(function()
+	local function zoneLabel()
+		if player:GetAttribute("Area") == "Mines" then
+			Hud.setZone("Crystal Mines")
+			return
+		end
 		local z = player:GetAttribute("Zone")
 		for _, def in Economy.Zones do
 			if def.id == z then
 				Hud.setZone(def.name)
 			end
 		end
-	end)
+	end
+	player:GetAttributeChangedSignal("Zone"):Connect(zoneLabel)
+	player:GetAttributeChangedSignal("Area"):Connect(zoneLabel)
 end
 
 return Hud

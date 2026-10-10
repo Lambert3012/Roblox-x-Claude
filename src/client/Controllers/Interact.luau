@@ -36,6 +36,9 @@ local function makePrompt(parent: BasePart, action: string, text: string, object
 end
 
 local function zoneName(id: string): string
+	if id == "Mines" then
+		return "Crystal Mines"
+	end
 	for _, z in Economy.Zones do
 		if z.id == id then
 			return z.name
@@ -76,7 +79,7 @@ local function onPrompt(pp: ProximityPrompt)
 		Menus.open("Eggs", { egg = pp:GetAttribute("Egg") })
 	elseif action == "Portal" then
 		local target = pp:GetAttribute("Target")
-		if target == "Meadow" or data.zones[target] then
+		if target == "Meadow" or target == "Mines" or data.zones[target] then
 			travel(target)
 		else
 			Menus.open("Zone", { zone = target })
@@ -95,6 +98,8 @@ local function onPrompt(pp: ProximityPrompt)
 		Menus.open("Island")
 	elseif action == "Display" then
 		Menus.open("Pets", { displaySlot = pp:GetAttribute("Slot") })
+	elseif action == "Heist" then
+		State.call("Heist", "interact")
 	end
 end
 
@@ -124,7 +129,7 @@ local function updatePortalPrompts(data: any)
 		local pp = m:FindFirstChildOfClass("ProximityPrompt")
 		local target = m:GetAttribute("Target")
 		if pp then
-			local open = target == "Meadow" or data.zones[target]
+			local open = target == "Meadow" or target == "Mines" or data.zones[target]
 			pp.ActionText = open and "Travel" or "Unlock"
 		end
 	end
@@ -150,6 +155,13 @@ function Interact.start()
 			return
 		end
 		acc = 0
+		-- the carrier never sees the "Tackle!" prompt on their own cargo
+		for _, cargo in CollectionService:GetTagged("RiftCargo") do
+			local pp = cargo:FindFirstChildOfClass("ProximityPrompt")
+			if pp then
+				pp.Enabled = workspace:GetAttribute("HeistCarrier") ~= player.UserId
+			end
+		end
 		local data = State.data
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -166,7 +178,7 @@ function Interact.start()
 			end
 		end
 		for _, p in portalSpots do
-			if (root.Position - p.pos).Magnitude < 5 and (p.target == "Meadow" or data.zones[p.target]) then
+			if (root.Position - p.pos).Magnitude < 5 and (p.target == "Meadow" or p.target == "Mines" or data.zones[p.target]) then
 				travel(p.target)
 				break
 			end

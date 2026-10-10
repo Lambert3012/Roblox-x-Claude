@@ -87,6 +87,209 @@ local function findTarget(preferMouse: boolean): Model?
 	return best
 end
 
+-- Juice -----------------------------------------------------------------------------------------
+
+-- Procedural swing on the local character's right arm: wind-up, fast strike, springy recover.
+local swingToken = 0
+local function playSwing()
+	local char = player.Character
+	local tool = char and char:FindFirstChild("Rift Pick") :: Tool?
+	if not tool then
+		return
+	end
+	-- arm: the default Animate script plays its slash for a "toolanim" value
+	local v = Instance.new("StringValue")
+	v.Name = "toolanim"
+	v.Value = "Slash"
+	v.Parent = tool
+	Debris:AddItem(v, 0.2)
+	-- pick: wind back, chop down hard, springy recover (Grip is local-only cosmetics)
+	local base = tool:GetAttribute("BaseGrip")
+	if not base then
+		tool:SetAttribute("BaseGrip", tool.Grip)
+		base = tool.Grip
+	end
+	swingToken += 1
+	local my = swingToken
+	local g0 = base :: CFrame
+	local wind = g0 * CFrame.Angles(math.rad(-70), 0, 0)
+	local strike = g0 * CFrame.Angles(math.rad(55), 0, 0)
+	local keys = { { 0.08, g0, wind, "out" }, { 0.07, wind, strike, "in" }, { 0.26, strike, g0, "back" } }
+	task.spawn(function()
+		for _, k in keys do
+			local t0 = os.clock()
+			while true do
+				if my ~= swingToken or not tool.Parent then
+					return
+				end
+				local t = math.min(1, (os.clock() - t0) / k[1])
+				local e = t
+				if k[4] == "out" then
+					e = 1 - (1 - t) * (1 - t)
+				elseif k[4] == "in" then
+					e = t * t
+				else
+					local c1 = 1.70158
+					e = 1 + (c1 + 1) * (t - 1) ^ 3 + c1 * (t - 1) ^ 2
+				end
+				tool.Grip = (k[2] :: CFrame):Lerp(k[3] :: CFrame, e)
+				if t >= 1 then
+					break
+				end
+				RunService.RenderStepped:Wait()
+			end
+		end
+	end)
+	-- light trail on the pick head while swinging
+	local tool = char:FindFirstChild("Rift Pick")
+	if tool then
+		local trail = tool:FindFirstChild("SwingTrail", true) :: Trail?
+		if not trail then
+			local head: BasePart? = nil
+			for _, p in tool:GetChildren() do
+				if p:IsA("BasePart") and p.Name ~= "Handle" and (not head or p.Size.Magnitude > head.Size.Magnitude) and p:GetAttribute("Tag") == "Crystal" then
+					head = p
+				end
+			end
+			head = head or tool:FindFirstChild("Handle") :: BasePart?
+			if head then
+				local a0 = Instance.new("Attachment")
+				a0.Position = Vector3.new(-head.Size.X * 0.45, 0, 0)
+				a0.Parent = head
+				local a1 = Instance.new("Attachment")
+				a1.Position = Vector3.new(head.Size.X * 0.45, 0, 0)
+				a1.Parent = head
+				local t = Instance.new("Trail")
+				t.Name = "SwingTrail"
+				t.Attachment0 = a0
+				t.Attachment1 = a1
+				t.Lifetime = 0.16
+				t.MinLength = 0.05
+				t.FaceCamera = true
+				t.LightEmission = 0.8
+				t.Color = ColorSequence.new(Color3.fromRGB(150, 245, 255), Color3.fromRGB(255, 140, 230))
+				t.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+				t.Enabled = false
+				t.Parent = head
+				trail = t
+			end
+		end
+		if trail then
+			trail.Enabled = true
+			task.delay(0.28, function()
+				if trail then
+					trail.Enabled = false
+				end
+			end)
+		end
+	end
+end
+
+local function cameraKick(strength: number)
+	local cam = workspace.CurrentCamera
+	task.spawn(function()
+		for i = 1, 5 do
+			local k = strength * (1 - i / 6)
+			cam.CFrame *= CFrame.Angles(math.rad((math.random() - 0.5) * k), math.rad((math.random() - 0.5) * k), 0)
+			RunService.RenderStepped:Wait()
+		end
+	end)
+end
+
+-- White flash + quick scale punch on the crystal that was hit.
+local function punch(model: Model, big: boolean)
+	local hl = model:FindFirstChild("HitFlash") :: Highlight?
+	if not hl then
+		local h = Instance.new("Highlight")
+		h.Name = "HitFlash"
+		h.FillColor = Color3.new(1, 1, 1)
+		h.OutlineColor = Color3.new(1, 1, 1)
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Parent = model
+		hl = h
+	end
+	local h = hl :: Highlight
+	h.FillTransparency = 0.25
+	h.OutlineTransparency = 0.2
+	Theme.tween(h, 0.18, { FillTransparency = 1, OutlineTransparency = 1 })
+	if model:GetAttribute("Punching") then
+		return
+	end
+	model:SetAttribute("Punching", true)
+	task.spawn(function()
+		local seq = big and { 1.12, 0.94, 1.03, 1 } or { 1.08, 0.96, 1.02, 1 }
+		for _, sc in seq do
+			pcall(function()
+				model:ScaleTo(sc)
+			end)
+			task.wait(0.03)
+		end
+		model:SetAttribute("Punching", nil)
+	end)
+end
+
+local function shardSpray(pos: Vector3, color: Color3, n: number, speed: number, life: number)
+	for i = 1, n do
+		local s = Instance.new("Part")
+		local sz = 0.25 + math.random() * 0.45
+		s.Size = Vector3.new(sz, sz * 1.6, sz)
+		s.Color = color
+		s.Material = Enum.Material.Glass
+		s.CanCollide = false
+		s.CanQuery = false
+		s.CanTouch = false
+		s.CastShadow = false
+		s.CFrame = CFrame.new(pos) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+		local dir = Vector3.new(math.random() - 0.5, 0.6 + math.random() * 0.8, math.random() - 0.5).Unit
+		s.AssemblyLinearVelocity = dir * speed * (0.6 + math.random() * 0.6)
+		s.AssemblyAngularVelocity = Vector3.new(math.random() * 20, math.random() * 20, math.random() * 20)
+		s.Parent = workspace
+		task.delay(life * 0.6, function()
+			if s.Parent then
+				Theme.tween(s, life * 0.4, { Size = Vector3.zero, Transparency = 1 })
+			end
+		end)
+		Debris:AddItem(s, life + 0.1)
+	end
+end
+
+local function shockwave(pos: Vector3, color: Color3, radius: number)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.2, 1, 1)
+	ring.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.pi / 2)
+	ring.Color = color
+	ring.Material = Enum.Material.Neon
+	ring.Transparency = 0.2
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CastShadow = false
+	ring.Parent = workspace
+	Theme.tween(ring, 0.45, { Size = Vector3.new(0.05, radius * 2, radius * 2), Transparency = 1 }, Enum.EasingStyle.Quart)
+	Debris:AddItem(ring, 0.5)
+	local flash = Instance.new("Part")
+	flash.Shape = Enum.PartType.Ball
+	flash.Size = Vector3.one * 2
+	flash.CFrame = CFrame.new(pos + Vector3.new(0, 2, 0))
+	flash.Color = Color3.new(1, 1, 1)
+	flash.Material = Enum.Material.Neon
+	flash.Transparency = 0.1
+	flash.Anchored = true
+	flash.CanCollide = false
+	flash.CanQuery = false
+	flash.CastShadow = false
+	flash.Parent = workspace
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = 24
+	l.Brightness = 4
+	l.Parent = flash
+	Theme.tween(flash, 0.3, { Size = Vector3.one * 7, Transparency = 1 }, Enum.EasingStyle.Quart)
+	Theme.tween(l, 0.3, { Brightness = 0 })
+	Debris:AddItem(flash, 0.35)
+end
+
 local function swing(preferMouse: boolean): boolean
 	local data = State.data
 	if not data then
@@ -111,12 +314,7 @@ local function swing(preferMouse: boolean): boolean
 	local t = ensureTool()
 	lastSwing = now
 	if t then
-		-- the default Animate script plays a slash for a "toolanim" value
-		local v = Instance.new("StringValue")
-		v.Name = "toolanim"
-		v.Value = "Slash"
-		v.Parent = t
-		Debris:AddItem(v, 0.2)
+		pcall(playSwing)
 	end
 	-- face the crystal
 	local r = root()
@@ -273,19 +471,36 @@ local function onHit(p: any)
 	if not model then
 		return
 	end
-	shake(model)
 	local zone = model:GetAttribute("Zone") or "Meadow"
 	local pos = model:GetPivot().Position + Vector3.new(0, 2.5, 0)
-	sparks(pos, ZONE_COLOR[zone], p.by == player.UserId and 10 or 4, 14)
-	hpBar(model, p.hp, p.max)
-	if p.by == player.UserId then
-		damageNumber(pos + Vector3.new(0, 2, 0), p.dmg)
-		Sound.play("Hit", pos)
-	end
+	local mine = p.by == player.UserId
+	local big = string.find(model:GetAttribute("Kind") or "", "Big") ~= nil
+	-- the impact lands mid-swing, so delay the feedback to the strike frame
+	task.delay(mine and 0.12 or 0, function()
+		if not model.Parent then
+			return
+		end
+		punch(model, big)
+		shake(model)
+		sparks(pos, ZONE_COLOR[zone], mine and 16 or 5, 18)
+		hpBar(model, p.hp, p.max)
+		if mine then
+			shardSpray(pos + Vector3.new(0, 1, 0), ZONE_COLOR[zone], 3, 22, 0.7)
+			damageNumber(pos + Vector3.new(0, 2, 0), p.dmg)
+			cameraKick(0.6)
+			Sound.play("Hit", pos)
+		end
+	end)
 end
 
 local function onBreak(p: any)
 	local pos = p.pos + Vector3.new(0, 2.5, 0)
+	local near = root() and ((root() :: BasePart).Position - p.pos).Magnitude < 40
+	shockwave(p.pos + Vector3.new(0, 0.6, 0), ZONE_COLOR[p.zone] or Color3.new(1, 1, 1), string.find(p.kind or "", "Big") and 16 or 10)
+	shardSpray(pos, ZONE_COLOR[p.zone] or Color3.new(1, 1, 1), 14, 34, 1.1)
+	if near then
+		cameraKick(1.6)
+	end
 	sparks(pos, ZONE_COLOR[p.zone] or Color3.new(1, 1, 1), 26, 26)
 	-- flying chunks
 	for i = 1, 7 do

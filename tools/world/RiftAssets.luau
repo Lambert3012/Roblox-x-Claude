@@ -6,7 +6,7 @@ return {
 	SellPortal = 86239448325060,
 	CoinOrbit = 107447495464112,
 	RiftGate = 117437040969913,
-	RiftPick = 120667423231883,
+	RiftPick = 132359301121243,
 	Gem = 77736088462121,
 	Extractor = 122629106368650,
 	ExtractorDrill = 105067077019045,
@@ -26,4 +26,5 @@ return {
 	Fence = 85194599630230,
 	Signboard = 83100202348779,
 	Stall = 126403209087868,
+	EggMesh = 111233984872410,
 } :: { [string]: number }

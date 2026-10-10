@@ -169,6 +169,28 @@ return function(DevCommands: any)
 		return tostring(ok) .. " " .. tostring(res)
 	end)
 
+	DevCommands.register("heist", function(action: string?)
+		local HeistService = require(Services.HeistService) :: any
+		if action == "start" then
+			HeistService.debugStart()
+		elseif action == "grab" then
+			local p = who(nil)
+			local c = workspace:FindFirstChild("RiftCargo")
+			if c then
+				tp(p, (c :: BasePart).Position + Vector3.new(3, -3, 0))
+			end
+			local ok, res = HeistService.interact(p)
+			return tostring(ok) .. " " .. tostring(res) .. " " .. HttpService:JSONEncode(HeistService.debugState())
+		elseif action == "home" then
+			local p = who(nil)
+			local plot = IslandService.plotOf(p)
+			local pad = HeistService.deliveryPads[plot]
+			tp(p, pad + Vector3.new(0, 1, 0))
+			task.wait(0.5)
+		end
+		return HttpService:JSONEncode(HeistService.debugState())
+	end)
+
 	DevCommands.register("tp", function(x: number, y: number, z: number, name: string?)
 		tp(who(name), Vector3.new(x, y, z))
 		return "ok"

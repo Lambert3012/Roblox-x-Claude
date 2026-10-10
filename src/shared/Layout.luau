@@ -16,6 +16,8 @@ Layout.PLOT_R = 48
 Layout.CAVERNS = Vector3.new(0, 70, -1150)
 Layout.CAVERNS_R = 95
 Layout.VOID = Vector3.new(0, 240, 1150)
+Layout.MINES = Vector3.new(1150, 96, 0)
+Layout.MINES_R = 92
 Layout.VOID_R = 72
 
 Layout.KILL_Y = { Meadow = 20, Caverns = -10, Void = 150 }
@@ -61,6 +63,7 @@ Layout.HUB_FEATURES = {
 	CavernsPortal = { angle = 150, dist = 86 },
 	VoidPortal = { angle = 210, dist = 86 },
 	Board = { angle = 270, dist = 70 },
+	MinesPortal = { angle = 330, dist = 86 },
 }
 function Layout.hubFeature(name: string): Vector3
 	local f = Layout.HUB_FEATURES[name]
@@ -68,10 +71,15 @@ function Layout.hubFeature(name: string): Vector3
 end
 
 Layout.ZONE_SPAWN = {
+	Mines = Layout.MINES + Vector3.new(-62, Layout.SURFACE + 9, 0),
 	Caverns = Layout.CAVERNS + Vector3.new(0, Layout.SURFACE + 9, 62),
 	Void = Layout.VOID + Vector3.new(0, Layout.SURFACE + 9, 48),
 }
 Layout.ZONE_FEATURES = {
+	Mines = {
+		Sell = Layout.MINES + Vector3.new(-48, Layout.SURFACE, 34),
+		Portal = Layout.MINES + Vector3.new(-80, Layout.SURFACE, 0),
+	},
 	Caverns = {
 		Sell = Layout.CAVERNS + Vector3.new(-40, Layout.SURFACE, 45),
 		Eggs = Layout.CAVERNS + Vector3.new(40, Layout.SURFACE, 45),
@@ -83,6 +91,22 @@ Layout.ZONE_FEATURES = {
 		Portal = Layout.VOID + Vector3.new(0, Layout.SURFACE, 64),
 	},
 }
+
+-- True if p (ignoring height) lies within `margin` studs of any hub-to-plot bridge corridor.
+function Layout.nearBridge(p: Vector3, margin: number): boolean
+	local hub = Vector2.new(Layout.HUB.X, Layout.HUB.Z)
+	local q = Vector2.new(p.X, p.Z)
+	for i = 1, Layout.PLOT_COUNT do
+		local c = Layout.plotCenter(i)
+		local b = Vector2.new(c.X, c.Z)
+		local ab = b - hub
+		local t = math.clamp((q - hub):Dot(ab) / ab:Dot(ab), 0, 1)
+		if (hub + ab * t - q).Magnitude < margin then
+			return true
+		end
+	end
+	return false
+end
 
 function Layout.routePoint(t: number): Vector3
 	-- t in [0,1): position on the circular cargo track
