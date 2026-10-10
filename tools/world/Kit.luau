@@ -158,7 +158,39 @@ end
 
 -- Props ---------------------------------------------------------------------------------------
 
+-- Leaf palettes for the smooth Blender trees: { main, highlight }
+local TREE_COLORS = {
+	{ Color3.fromRGB(88, 178, 70), Color3.fromRGB(150, 220, 96) },
+	{ Color3.fromRGB(76, 160, 66), Color3.fromRGB(128, 206, 88) },
+	{ Color3.fromRGB(255, 160, 200), Color3.fromRGB(255, 214, 230) },
+	{ Color3.fromRGB(240, 150, 60), Color3.fromRGB(255, 205, 100) },
+}
+
 function Kit.tree(parent: Instance, pos: Vector3, scale: number, leaf: { Color3 }, rng: Random, trunkColor: Color3?)
+	local rift = ServerStorage:FindFirstChild("RiftKit")
+	if rift and rift:FindFirstChild("TreeA") then
+		local names = { "TreeA", "TreeB", "TreeC" }
+		local tm = (rift :: any)[names[rng:NextInteger(1, 3)]]:Clone() :: Model
+		tm:PivotTo(CFrame.new(pos) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+		tm:ScaleTo(scale * rng:NextNumber(1.05, 1.35))
+		local roll = rng:NextNumber()
+		local pal = (leaf[1] and leaf[1].R > 0.9) and TREE_COLORS[3] or (roll < 0.15 and TREE_COLORS[4] or TREE_COLORS[roll < 0.55 and 1 or 2])
+		for _, d in tm:GetDescendants() do
+			if d:IsA("MeshPart") then
+				local t = d:GetAttribute("Tag")
+				if t == "Leaf" then
+					d.Color = pal[1]
+					d.CanCollide = false
+				elseif t == "Leaf2" then
+					d.Color = pal[2]
+					d.CanCollide = false
+				end
+			end
+		end
+		tm.Parent = parent
+		CollectionService:AddTag(tm, "Sway")
+		return tm
+	end
 	if Kit.natureKit() then
 		local names = { "TreeA", "TreeB", "TreeA", "TreeB", "TreeC" }
 		local km = Kit.place(names[rng:NextInteger(1, #names)], parent, pos, scale * rng:NextNumber(0.8, 1.05), rng)
@@ -244,6 +276,14 @@ function Kit.pine(parent: Instance, pos: Vector3, scale: number, color: Color3, 
 end
 
 function Kit.rock(parent: Instance, pos: Vector3, size: number, color: Color3, rng: Random)
+	local rift = ServerStorage:FindFirstChild("RiftKit")
+	if rift and rift:FindFirstChild("RockA") then
+		local rm = (rift :: any)[rng:NextNumber() < 0.5 and "RockA" or "RockB"]:Clone() :: Model
+		rm:PivotTo(CFrame.new(pos - Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, rng:NextNumber(0, math.pi * 2), 0))
+		rm:ScaleTo(size * rng:NextNumber(0.55, 0.85))
+		rm.Parent = parent
+		return
+	end
 	if Kit.place(rng:NextNumber() < 0.5 and "RockA" or "RockB", parent, pos, size * 1.4, rng) then
 		return
 	end

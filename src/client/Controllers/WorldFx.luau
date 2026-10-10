@@ -92,8 +92,19 @@ function WorldFx.start()
 		applyMood(player:GetAttribute("Zone") or "Meadow")
 	end)
 
+	-- clouds between the islands drift slowly with the wind and wrap around
+	local drifters: { { model: Model, base: CFrame, speed: number, phase: number } } = {}
+	for _, m in CollectionService:GetTagged("DriftCloud") do
+		table.insert(drifters, { model = m :: Model, base = (m :: Model):GetPivot(), speed = 2 + math.random() * 3, phase = math.random() * 600 })
+	end
+	local wind = Vector3.new(1, 0, 0.55).Unit
 	local acc = 0
 	RunService.RenderStepped:Connect(function(dt)
+		local tt = os.clock()
+		for _, d in drifters do
+			local travel = ((tt + d.phase) * d.speed) % 1200 - 600
+			d.model:PivotTo(d.base + wind * travel + Vector3.new(0, math.sin(tt * 0.2 + d.phase) * 2, 0))
+		end
 		local t = os.clock()
 		local cam = workspace.CurrentCamera
 		local camPos = cam.CFrame.Position

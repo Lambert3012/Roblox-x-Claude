@@ -385,8 +385,41 @@ CreatureVisual.FLOATING = {
 	Starweaver = true,
 }
 
+-- Smooth Blender model from ReplicatedStorage.CreatureKit (loaded on the server by LoadKits).
+local function kitModel(id: string, scale: number): Model?
+	local kit = game:GetService("ReplicatedStorage"):FindFirstChild("CreatureKit")
+	local src = kit and kit:FindFirstChild(id)
+	if not src then
+		return nil
+	end
+	local m = src:Clone() :: Model
+	m.Name = id
+	-- the models are ~3.2 studs tall; part creatures were about 3 studs at scale 1
+	local _, size = m:GetBoundingBox()
+	m:ScaleTo(scale * 3 / math.max(size.Y, 0.5))
+	local pivot = m:GetPivot()
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Size = Vector3.new(0.2, 0.2, 0.2)
+	root.CFrame = pivot
+	root.Transparency = 1
+	root.Anchored = true
+	root.CanCollide = false
+	root.CanQuery = false
+	root.CanTouch = false
+	root.Massless = true
+	root.Parent = m
+	m.PrimaryPart = root
+	m:SetAttribute("Floating", CreatureVisual.FLOATING[id] == true)
+	return m
+end
+
 -- Returns a Model (unparented) with PrimaryPart "Root" at the bottom center.
 function CreatureVisual.build(id: string, scale: number?): Model
+	local mesh = kitModel(id, scale or 1)
+	if mesh then
+		return mesh
+	end
 	local m = Instance.new("Model")
 	m.Name = id
 	local c: Ctx = { m = m, s = scale or 1 }

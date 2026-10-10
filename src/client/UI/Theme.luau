@@ -343,20 +343,23 @@ function Theme.viewport(model: Model, size: UDim2, parent: Instance?, yaw: numbe
 	return vf
 end
 
-function Theme.creatureIcon(id: string, size: UDim2, parent: Instance?, silhouette: boolean?): ViewportFrame
-	local m = CreatureVisual.build(id, 1)
-	if silhouette then
-		for _, p in m:GetDescendants() do
-			if p:IsA("BasePart") then
-				p.Color = Color3.fromRGB(40, 32, 70)
-				p.Material = Enum.Material.SmoothPlastic
-				p.Transparency = p.Transparency > 0.9 and 1 or 0
-			elseif p:IsA("Light") then
-				p:Destroy()
-			end
-		end
-	end
-	return Theme.viewport(m, size, parent, 160)
+-- Painted creature portrait; unknown creatures show as a dark silhouette.
+function Theme.creatureIcon(id: string, size: UDim2, parent: Instance?, silhouette: boolean?): ImageLabel
+	local img = new("ImageLabel", {
+		Name = "Portrait",
+		Size = size,
+		BackgroundTransparency = 1,
+		Image = (Icons :: any).Portrait[id] or "",
+		ScaleType = Enum.ScaleType.Fit,
+		ImageColor3 = silhouette and Color3.fromRGB(40, 30, 70) or Color3.new(1, 1, 1),
+		Parent = parent,
+	})
+	return img
+end
+
+-- 3D model of a creature in a viewport (still used where the turntable matters).
+function Theme.creatureModel(id: string, size: UDim2, parent: Instance?): ViewportFrame
+	return Theme.viewport(CreatureVisual.build(id, 1), size, parent, 160)
 end
 
 function Theme.fmt(n: number): string

@@ -90,6 +90,54 @@ end
 function Decor.cloudSea(parent: Instance, center: Vector3, radius: number, y: number, count: number, seed: number)
 	local rng = Random.new(seed)
 	local f = Kit.folder("CloudSea", parent)
+	-- smooth cumulus meshes when the kit is loaded
+	local names = { "CloudA", "CloudB", "CloudC" }
+	if riftModel("CloudA") then
+		for i = 1, math.floor(count * 0.7) do
+			local a = rng:NextNumber(0, math.pi * 2)
+			local r = math.sqrt(rng:NextNumber()) * radius
+			local cm = riftModel(names[rng:NextInteger(1, 3)]) :: Model
+			local s = rng:NextNumber(5, 11)
+			cm:ScaleTo(s)
+			cm:PivotTo(CFrame.new(center + Vector3.new(math.cos(a) * r, y + rng:NextNumber(-25, 15), math.sin(a) * r)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+			for _, d in cm:GetDescendants() do
+				if d:IsA("MeshPart") then
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+					d.CastShadow = false
+					d.Color = Color3.fromRGB(255, 255, 255):Lerp(Color3.fromRGB(232, 236, 255), rng:NextNumber())
+				end
+			end
+			cm.Parent = f
+			if i % 15 == 0 then
+				task.wait()
+			end
+		end
+		-- a few drifting clouds at island height between the islands
+		for i = 1, 18 do
+			local a = rng:NextNumber(0, math.pi * 2)
+			local r = rng:NextNumber(180, 900)
+			local p = center + Vector3.new(math.cos(a) * r, rng:NextNumber(60, 170), math.sin(a) * r)
+			local Layout = require(game:GetService("ReplicatedStorage").Shared.Layout)
+			if not Layout.nearBridge(p, 40) then
+				local cm = riftModel(names[rng:NextInteger(1, 3)]) :: Model
+				cm:ScaleTo(rng:NextNumber(2.5, 5))
+				cm:PivotTo(CFrame.new(p) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0))
+				for _, d in cm:GetDescendants() do
+					if d:IsA("MeshPart") then
+						d.CanCollide = false
+						d.CanQuery = false
+						d.CastShadow = false
+						d.Transparency = 0.08
+					end
+				end
+				cm:AddTag("DriftCloud")
+				cm.Parent = f
+			end
+		end
+		return f
+	end
 	for i = 1, count do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local r = math.sqrt(rng:NextNumber()) * radius

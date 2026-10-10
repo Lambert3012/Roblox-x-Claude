@@ -19,6 +19,7 @@ local KINDS: { [string]: string } = {
 	Heist = "RemoteFunction",
 	Mine = "RemoteEvent", -- high frequency, fire-and-forget; server answers with Fx
 	Settings = "RemoteEvent",
+	Sprint = "RemoteEvent",
 	-- server -> client
 	Data = "RemoteEvent",
 	Fx = "RemoteEvent",

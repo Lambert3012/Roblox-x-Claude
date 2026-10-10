@@ -23,6 +23,12 @@ local RIFT_TAGS: { [string]: { Color3 | Enum.Material | number } } = {
 	Grip = { Color3.fromRGB(96, 64, 140), Enum.Material.SmoothPlastic, 0 },
 	Dark = { Color3.fromRGB(58, 52, 78), Enum.Material.Metal, 0 },
 	Glass = { Color3.fromRGB(200, 236, 255), Enum.Material.Glass, 0.55 },
+	Bark = { Color3.fromRGB(122, 84, 58), Enum.Material.Wood, 0 },
+	Leaf = { Color3.fromRGB(96, 186, 76), Enum.Material.SmoothPlastic, 0 },
+	Leaf2 = { Color3.fromRGB(140, 214, 92), Enum.Material.SmoothPlastic, 0 },
+	Rock = { Color3.fromRGB(160, 152, 148), Enum.Material.SmoothPlastic, 0 },
+	Moss = { Color3.fromRGB(110, 176, 76), Enum.Material.SmoothPlastic, 0 },
+	Cloud = { Color3.fromRGB(255, 255, 255), Enum.Material.SmoothPlastic, 0 },
 	Accent = { Color3.fromRGB(150, 100, 230), Enum.Material.SmoothPlastic, 0 },
 }
 
@@ -126,6 +132,52 @@ return function(): string
 			local cf, size = model:GetBoundingBox()
 			model.WorldPivot = CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0))
 			model.Parent = rift
+			if result ~= model then
+				result:Destroy()
+			end
+			loaded += 1
+		else
+			table.insert(failed, `{name}: {result}`)
+		end
+	end
+	-- creature models go to ReplicatedStorage so clients can render followers
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local CreatureAssets = require(ReplicatedStorage.Shared.Config.CreatureAssets) :: any
+	local ck = ReplicatedStorage:FindFirstChild("CreatureKit") or Instance.new("Folder")
+	ck.Name = "CreatureKit"
+	ck.Parent = ReplicatedStorage
+	for name, id in CreatureAssets.Ids do
+		local ok, result = pcall(InsertService.LoadAsset, InsertService, id)
+		if ok then
+			local model = (result:FindFirstChildWhichIsA("Model") or result) :: Model
+			local old = ck:FindFirstChild(name)
+			if old then
+				old:Destroy()
+			end
+			model.Name = name
+			for _, d in model:GetDescendants() do
+				if d:IsA("PackageLink") then
+					d:Destroy()
+				elseif d:IsA("MeshPart") then
+					local tagName = string.match(d.Name, "_(%w+)$") or ""
+					d:SetAttribute("Tag", tagName)
+					local paint = CreatureAssets.paint(name, tagName)
+					if paint then
+						d.Color = paint[1]
+						d.Material = paint[2]
+						d.Transparency = paint[3]
+					end
+					d.TextureID = ""
+					d.Anchored = true
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+					d.Massless = true
+				end
+			end
+			local cf, size = model:GetBoundingBox()
+			model.WorldPivot = CFrame.new(cf.Position - Vector3.new(0, size.Y / 2, 0))
+			model.Parent = ck
 			if result ~= model then
 				result:Destroy()
 			end

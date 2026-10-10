@@ -37,7 +37,31 @@ local ui = {
 	hud_btn_grey = 139844345386518,
 }
 
+-- creature portraits (Figma AI concept sheets docs/referenzen/creatures_*.png, cut in assets/creatures)
+local portraits = {
+	Aurorix = 119378703142656,
+	Eclipsar = 104581961339587,
+	Frostkit = 112069545646010,
+	Geodillo = 100162312645023,
+	Lumipup = 129453548308084,
+	Magmoth = 75162946228598,
+	Mossling = 99326337357070,
+	Nullhound = 119196002003519,
+	Pebblit = 126775460349868,
+	Prismantis = 113958597274550,
+	Riftwhale = 114025092053664,
+	Shardling = 104356232582936,
+	Starweaver = 83905200525865,
+	Voidfang = 134572675666295,
+	Voltkit = 102569025495516,
+	Wispling = 73509866059283,
+}
+
 local Icons = {}
+Icons.Portrait = {} :: { [string]: string }
+for name, id in portraits do
+	Icons.Portrait[name] = "rbxassetid://" .. id
+end
 for name, id in ids do
 	Icons[name] = "rbxassetid://" .. id
 end

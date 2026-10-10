@@ -10,8 +10,8 @@ Economy.MAX_STORED_EGGS = 20
 
 -- Crystal node kinds. hp = hits at damage 1, units = backpack units per node, value = coins per unit.
 Economy.Crystals = {
-	Meadow = { zone = "Meadow", hp = 4, units = 3, value = 4, respawn = 7, xp = 2 },
-	MeadowBig = { zone = "Meadow", hp = 10, units = 8, value = 4, respawn = 12, xp = 4 },
+	Meadow = { zone = "Meadow", hp = 3, units = 4, value = 4, respawn = 5, xp = 3 },
+	MeadowBig = { zone = "Meadow", hp = 8, units = 10, value = 4, respawn = 9, xp = 6 },
 	Cavern = { zone = "Caverns", hp = 22, units = 5, value = 22, respawn = 9, xp = 6 },
 	CavernBig = { zone = "Caverns", hp = 55, units = 12, value = 22, respawn = 14, xp = 12 },
 	Void = { zone = "Void", hp = 90, units = 8, value = 120, respawn = 10, xp = 14 },
@@ -106,7 +106,7 @@ Economy.Upgrades = {
 		growth = 2.3,
 		max = 8,
 		effect = function(l: number): number
-			return 16 + l * 1.25
+			return 22 + l * 1.6
 		end,
 		format = function(v: number): string
 			return `{v} speed`

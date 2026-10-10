@@ -473,7 +473,8 @@ local function onHit(p: any)
 	end
 	local zone = model:GetAttribute("Zone") or "Meadow"
 	local pos = model:GetPivot().Position + Vector3.new(0, 2.5, 0)
-	local mine = p.by == player.UserId
+	local mine = p.by == player.UserId and not p.pet
+	local myPet = p.by == player.UserId and p.pet
 	local big = string.find(model:GetAttribute("Kind") or "", "Big") ~= nil
 	-- the impact lands mid-swing, so delay the feedback to the strike frame
 	task.delay(mine and 0.12 or 0, function()
@@ -484,6 +485,9 @@ local function onHit(p: any)
 		shake(model)
 		sparks(pos, ZONE_COLOR[zone], mine and 16 or 5, 18)
 		hpBar(model, p.hp, p.max)
+		if myPet then
+			damageNumber(pos + Vector3.new(0, 1, 0), p.dmg)
+		end
 		if mine then
 			shardSpray(pos + Vector3.new(0, 1, 0), ZONE_COLOR[zone], 3, 22, 0.7)
 			damageNumber(pos + Vector3.new(0, 2, 0), p.dmg)

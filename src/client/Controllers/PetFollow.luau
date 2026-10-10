@@ -86,6 +86,29 @@ local function groundAt(x: number, z: number, fromY: number, fallback: number): 
 	return hit and hit.Position.Y or fallback
 end
 
+-- crystal positions by id (cached; crystals respawn with the same id)
+local crystalCache: { [number]: Vector3 } = {}
+local function crystalPos(id: any): Vector3?
+	if typeof(id) ~= "number" then
+		return nil
+	end
+	local cached = crystalCache[id]
+	if cached then
+		return cached
+	end
+	local folderC = workspace:FindFirstChild("Crystals")
+	if folderC then
+		for _, m in folderC:GetChildren() do
+			if m:GetAttribute("CrystalId") == id then
+				local pos = (m :: Model):GetPivot().Position
+				crystalCache[id] = pos
+				return pos
+			end
+		end
+	end
+	return nil
+end
+
 local function step(dt: number)
 	local cam = workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position or Vector3.zero
@@ -115,23 +138,35 @@ local function step(dt: number)
 				f.model.Parent = folder
 			end
 			local off = facing:VectorToWorldSpace(slotOffset(i, #list))
+			local center = root.Position
+			-- mining: pets surround the owner's target crystal and pounce on it
+			local target = crystalPos(p:GetAttribute("PetTarget"))
+			local attacking = target ~= nil and (target - root.Position).Magnitude < 40
+			if attacking then
+				local a = (i / #list) * math.pi * 2 + t * 0.6
+				local r = 4.2 + math.sin(t * 9 + f.phase) * 1.1 -- lunge in and out
+				off = Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+				center = target :: Vector3
+			end
 			if t - f.rayAt > 0.12 then
 				f.rayAt = t
-				f.groundY = groundAt(root.Position.X + off.X, root.Position.Z + off.Z, root.Position.Y, groundY)
+				f.groundY = groundAt(center.X + off.X, center.Z + off.Z, root.Position.Y, groundY)
 			end
 			local y = f.groundY or groundY
 			if f.floating then
 				y += 1.6 + math.sin(t * 2 + f.phase) * 0.35
+			elseif attacking then
+				y += math.abs(math.sin(t * 9 + f.phase)) * 1.4
 			elseif moving then
 				y += math.abs(math.sin(t * 9 + f.phase)) * 0.45
 			end
-			local targetPos = Vector3.new(root.Position.X + off.X, y, root.Position.Z + off.Z)
+			local targetPos = Vector3.new(center.X + off.X, y, center.Z + off.Z)
 			local pos = f.cf.Position:Lerp(targetPos, alpha)
 			-- snap if far behind (teleports, respawns)
 			if (pos - targetPos).Magnitude > 40 then
 				pos = targetPos
 			end
-			local lookAt = moving and (pos + flat) or Vector3.new(root.Position.X, pos.Y, root.Position.Z)
+			local lookAt = attacking and Vector3.new(center.X, pos.Y, center.Z) or (moving and (pos + flat) or Vector3.new(root.Position.X, pos.Y, root.Position.Z))
 			local dir = (lookAt - pos) * Vector3.new(1, 0, 1)
 			local rot = dir.Magnitude > 0.05 and CFrame.lookAt(pos, pos + dir) or (f.cf - f.cf.Position + pos)
 			-- creatures face -Z, lookAt faces -Z: matching

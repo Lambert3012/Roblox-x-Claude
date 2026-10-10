@@ -69,7 +69,7 @@ local function shard(parent: Instance, base: CFrame, w: number, h: number, color
 end
 
 -- Smooth Blender cluster (ServerStorage.RiftKit.CrystalSmall/Big) tinted with the zone palette.
-local function meshCrystal(big: boolean, style: any, pos: Vector3, rng: Random): Model?
+local function meshCrystal(big: boolean, style: any, pos: Vector3, rng: Random, lucky: string?): Model?
 	local kit = game:GetService("ServerStorage"):FindFirstChild("RiftKit")
 	local src = kit and kit:FindFirstChild(big and "CrystalBig" or "CrystalSmall")
 	if not src then
@@ -78,8 +78,14 @@ local function meshCrystal(big: boolean, style: any, pos: Vector3, rng: Random):
 	local m = src:Clone() :: Model
 	m.Name = "Crystal"
 	local color = style.shards[rng:NextInteger(1, #style.shards)]
+	if lucky == "Golden" then
+		color = Color3.fromRGB(255, 200, 60)
+	end
 	for _, p in m:GetDescendants() do
 		if p:IsA("MeshPart") then
+			if lucky == "Rainbow" then
+				p:AddTag("RainbowPart")
+			end
 			p.CanCollide = false
 			p.CanQuery = false
 			p.CanTouch = false
@@ -89,7 +95,7 @@ local function meshCrystal(big: boolean, style: any, pos: Vector3, rng: Random):
 				p.Material = Enum.Material.Glass
 				p.Transparency = 0.12
 			elseif tagName == "Core" then
-				p.Color = style.core
+				p.Color = lucky == "Golden" and Color3.fromRGB(255, 250, 200) or style.core
 				p.Material = Enum.Material.Neon
 				p.Transparency = 0.25
 			elseif tagName == "Rock" then
@@ -110,20 +116,54 @@ local function meshCrystal(big: boolean, style: any, pos: Vector3, rng: Random):
 	}, m)
 	m.PrimaryPart = hitbox
 	local light = Instance.new("PointLight")
-	light.Color = style.core
-	light.Range = big and 14 or 9
-	light.Brightness = 0.8
+	light.Color = lucky == "Golden" and Color3.fromRGB(255, 210, 90) or style.core
+	light.Range = (big and 14 or 9) * (lucky and 1.6 or 1)
+	light.Brightness = lucky and 1.6 or 0.8
 	light.Shadows = false
 	light.Parent = hitbox
+	if lucky then
+		m:ScaleTo(1.25)
+		local att = Instance.new("Attachment")
+		att.Parent = hitbox
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = lucky == "Golden" and ColorSequence.new(Color3.fromRGB(255, 220, 90), Color3.new(1, 1, 1))
+			or ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 90, 90)), ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 240, 90)), ColorSequenceKeypoint.new(0.66, Color3.fromRGB(90, 220, 255)), ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 110, 255)) })
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
+		pe.Lifetime = NumberRange.new(0.8, 1.5)
+		pe.Rate = lucky == "Rainbow" and 30 or 14
+		pe.Speed = NumberRange.new(2, 5)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Parent = att
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromScale(6, 1.6)
+		bb.StudsOffsetWorldSpace = Vector3.new(0, 7, 0)
+		bb.LightInfluence = 0
+		bb.MaxDistance = 120
+		bb.Parent = hitbox
+		local t = Instance.new("TextLabel")
+		t.BackgroundTransparency = 1
+		t.Size = UDim2.fromScale(1, 1)
+		t.Font = Enum.Font.FredokaOne
+		t.TextScaled = true
+		t.Text = lucky == "Golden" and "GOLDEN x5" or "RAINBOW x25"
+		t.TextColor3 = lucky == "Golden" and Color3.fromRGB(255, 214, 80) or Color3.fromRGB(255, 255, 255)
+		t.Parent = bb
+		local st = Instance.new("UIStroke")
+		st.Thickness = 3
+		st.Color = Color3.fromRGB(40, 24, 60)
+		st.Parent = t
+	end
 	return m
 end
 
 -- kind: Economy crystal kind; zone selects the palette; big kinds get a larger cluster.
-function CrystalModel.build(kind: string, zone: string, pos: Vector3, seed: number): Model
+function CrystalModel.build(kind: string, zone: string, pos: Vector3, seed: number, lucky: string?): Model
 	local style = STYLES[zone] or STYLES.Meadow
 	local big = string.find(kind, "Big") ~= nil
 	local rng = Random.new(seed)
-	local mesh = meshCrystal(big, style, pos, rng)
+	local mesh = meshCrystal(big, style, pos, rng, lucky)
 	if mesh then
 		return mesh
 	end

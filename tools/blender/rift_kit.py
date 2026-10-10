@@ -615,29 +615,105 @@ def asset_stall():
     for x in (-w / 2, w / 2):
         for y in (-d / 2, d / 2):
             g["Stall_Wood"].append(smooth(cyl(0.38, 9.0, (x, y, 4.5), verts=12), bevel=0.08))
-    # wavy striped awning (alternating colored panels, curved)
+    # awning: stripes running front-to-back, sloping down towards the front (-Y), rounded edge
     stripes = 8
     for k in range(stripes):
-        x0 = -w / 2 + k * w / stripes
-        bpy.ops.mesh.primitive_plane_add(size=1, location=(x0 + w / stripes / 2, 0, 9.6))
-        pl = active()
-        pl.scale = (w / stripes, d + 3, 1)
-        bpy.ops.object.transform_apply(scale=True)
-        sub = pl.modifiers.new("Sub", "SUBSURF")
-        sub.levels = 2
-        bend = pl.modifiers.new("Bend", "SIMPLE_DEFORM")
-        bend.deform_method = "BEND"
-        bend.deform_axis = "X"
-        bend.angle = math.radians(40)
-        sol = pl.modifiers.new("Thick", "SOLIDIFY")
-        sol.thickness = 0.25
-        pl.rotation_euler = (math.radians(-10), 0, 0)
-        g["Stall_Accent" if k % 2 == 0 else "Stall_Accent2"].append(smooth(pl))
+        x0 = -w / 2 + (k + 0.5) * w / stripes
+        stripe = box((w / stripes + 0.02, d + 3.0, 0.3), (x0, 0, 9.8), rot=(math.radians(-12), 0, 0), bevel=0.12)
+        g["Stall_Accent" if k % 2 == 0 else "Stall_Accent2"].append(stripe)
+        # scalloped front valance
+        sc = sphere(w / stripes * 0.5, (x0, -(d / 2 + 1.55), 9.8 - math.tan(math.radians(12)) * (d / 2 + 1.5) - 0.45), scale=(1, 0.25, 0.75), seg=16)
+        g["Stall_Accent" if k % 2 == 0 else "Stall_Accent2"].append(smooth(sc))
+    g["Stall_Wood"].append(box((w + 0.6, 0.5, 0.5), (0, -d / 2, 8.85), bevel=0.12))
+    g["Stall_Wood"].append(box((w + 0.6, 0.5, 0.5), (0, d / 2, 11.3), bevel=0.12))
     g["Stall_Wood2"].append(box((w - 1, 2.6, 3.0), (0, d / 2 - 1.4, 1.5), bevel=0.25))
     g["Stall_Wood"].append(box((w - 0.4, 3.0, 0.4), (0, d / 2 - 1.4, 3.1), bevel=0.15))
-    g["Stall_Gold"].append(smooth(torus(0.6, 0.1, (0, -d / 2 - 0.6, 8.6), rot=(math.pi / 2, 0, 0), seg=24, mseg=8)))
+    g["Stall_Gold"].append(smooth(torus(0.6, 0.1, (0, -d / 2 - 0.6, 8.3), rot=(math.pi / 2, 0, 0), seg=24, mseg=8)))
     finalize(g)
     save("Stall")
+
+
+def asset_tree(name, seed, leaf_blobs, height):
+    import random
+
+    rnd = random.Random(seed)
+    g = {"Tree_Bark": [], "Tree_Leaf": [], "Tree_Leaf2": []}
+    # twisted trunk with a gentle S-curve
+    top = Vector((rnd.uniform(-0.6, 0.6), rnd.uniform(-0.6, 0.6), height))
+    trunk = [Vector((0, 0, -0.3)), Vector((0.3, -0.2, height * 0.35)), Vector((-0.3, 0.2, height * 0.7)), top]
+    g["Tree_Bark"].append(tube(trunk, [1.0, 0.75, 0.6, 0.45], "Trunk"))
+    # roots
+    for i in range(5):
+        a = i / 5 * math.pi * 2 + rnd.uniform(-0.3, 0.3)
+        g["Tree_Bark"].append(tube([Vector((0, 0, 0.9)), Vector((math.cos(a) * 1.1, math.sin(a) * 1.1, 0.3)), Vector((math.cos(a) * 1.9, math.sin(a) * 1.9, -0.2))], [0.45, 0.32, 0.12], "Root"))
+    # branches
+    for i in range(3):
+        a = i / 3 * math.pi * 2 + rnd.uniform(-0.4, 0.4)
+        base = trunk[2].lerp(top, 0.3)
+        end = base + Vector((math.cos(a) * 2.4, math.sin(a) * 2.4, 1.6))
+        g["Tree_Bark"].append(tube([base, base.lerp(end, 0.5) + Vector((0, 0, 0.4)), end], [0.32, 0.22, 0.12], "Branch"))
+    # puffy canopy: two metaball clouds (main + lighter top highlight)
+    for tagname, lift, shrink in (("Tree_Leaf", 0.0, 1.0), ("Tree_Leaf2", 0.75, 0.72)):
+        mb = bpy.data.metaballs.new(tagname)
+        mb.resolution = 0.35
+        mb.threshold = 0.6
+        obj = bpy.data.objects.new(tagname, mb)
+        bpy.context.collection.objects.link(obj)
+        rr = random.Random(seed * 7 + int(lift * 10))
+        for i in range(leaf_blobs):
+            a = rr.uniform(0, math.pi * 2)
+            r = rr.uniform(0, 2.6) * shrink
+            e = mb.elements.new()
+            e.co = (top.x + math.cos(a) * r, top.y + math.sin(a) * r, top.z + 1.3 + rr.uniform(-0.8, 1.6) + lift)
+            e.radius = rr.uniform(1.7, 2.4) * shrink
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.ops.object.convert(target="MESH")
+        o = active()
+        dec = o.modifiers.new("Dec", "DECIMATE")
+        dec.ratio = 0.5
+        g[tagname].append(smooth(o))
+    finalize(g)
+    save(name)
+
+
+def asset_rock(name, seed, scale):
+    import random
+
+    rnd = random.Random(seed)
+    g = {"Rock_Rock": [], "Rock_Moss": []}
+    mb = bpy.data.metaballs.new("R")
+    mb.resolution = 0.3
+    mb.threshold = 0.6
+    obj = bpy.data.objects.new("R", mb)
+    bpy.context.collection.objects.link(obj)
+    for i in range(5):
+        e = mb.elements.new()
+        e.co = (rnd.uniform(-1.2, 1.2) * scale, rnd.uniform(-0.8, 0.8) * scale, rnd.uniform(0.2, 0.9) * scale)
+        e.radius = rnd.uniform(1.4, 2.0) * scale
+        e.type = "ELLIPSOID"
+        e.size_x, e.size_y, e.size_z = 1.3, 1.0, 0.75
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    o = active()
+    for v in o.data.vertices:
+        if v.co.z < 0:
+            v.co.z *= 0.2
+    disp = o.modifiers.new("D", "DISPLACE")
+    tex = bpy.data.textures.new("N", "CLOUDS")
+    tex.noise_scale = 0.9 * scale
+    disp.texture = tex
+    disp.strength = 0.35 * scale
+    dec = o.modifiers.new("Dec", "DECIMATE")
+    dec.ratio = 0.35
+    g["Rock_Rock"].append(smooth(o))
+    # moss cap on top
+    moss = sphere(1.25 * scale, (0.1 * scale, 0, 1.55 * scale), scale=(1.15, 0.95, 0.35), seg=24)
+    g["Rock_Moss"].append(smooth(moss))
+    finalize(g)
+    save(name)
 
 
 def asset_egg():
@@ -659,7 +735,62 @@ def asset_egg():
     save("EggMesh")
 
 
+def asset_cloud(name, seed, width, towers):
+    """Cumulus cloud from metaballs: wide flat base, rounded towers on top, bottom sliced flat."""
+    import random
+
+    rnd = random.Random(seed)
+    mb = bpy.data.metaballs.new(name)
+    mb.resolution = 0.55
+    mb.render_resolution = 0.55
+    mb.threshold = 0.6
+    obj = bpy.data.objects.new(name, mb)
+    bpy.context.collection.objects.link(obj)
+    # base layer: many flattened balls along an ellipse
+    for i in range(int(width * 1.6)):
+        x = rnd.uniform(-width / 2, width / 2)
+        y = rnd.uniform(-width * 0.22, width * 0.22) * (1 - abs(x) / (width * 0.6))
+        e = mb.elements.new()
+        e.co = (x, y, rnd.uniform(0.2, 0.8))
+        e.radius = rnd.uniform(1.6, 2.4)
+        e.type = "ELLIPSOID"
+        e.size_x, e.size_y, e.size_z = 1.4, 1.1, 0.55
+    # towers: stacked puffs rising from the base, biggest in the middle
+    for t in range(towers):
+        cx = rnd.uniform(-width * 0.32, width * 0.32)
+        cy = rnd.uniform(-width * 0.1, width * 0.1)
+        h = rnd.uniform(1.0, 1.7) * (1.2 - abs(cx) / width)
+        for k in range(rnd.randint(2, 4)):
+            for j in range(3):
+                e = mb.elements.new()
+                e.co = (cx + rnd.uniform(-1.6, 1.6), cy + rnd.uniform(-1.0, 1.0), 1.0 + k * h * 0.6)
+                e.radius = max(1.1, rnd.uniform(1.9, 2.7) - k * 0.3)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    o = active()
+    # flatten everything below z=0.15 into the cloud's flat underside
+    for v in o.data.vertices:
+        if v.co.z < 0.15:
+            v.co.z = 0.15 + (v.co.z - 0.15) * 0.08
+    dec = o.modifiers.new("Dec", "DECIMATE")
+    dec.ratio = 0.45
+    apply_all(o)
+    for p in o.data.polygons:
+        p.use_smooth = True
+    tag(o, "Cloud_Cloud")
+    save(name)
+
+
 ASSETS = {
+    "TreeA": lambda: asset_tree("TreeA", 1, 14, 5.5),
+    "TreeB": lambda: asset_tree("TreeB", 2, 18, 6.5),
+    "TreeC": lambda: asset_tree("TreeC", 3, 11, 4.8),
+    "RockA": lambda: asset_rock("RockA", 1, 1.0),
+    "RockB": lambda: asset_rock("RockB", 2, 0.8),
+    "CloudA": lambda: asset_cloud("CloudA", 1, 12, 3),
+    "CloudB": lambda: asset_cloud("CloudB", 2, 9, 2),
+    "CloudC": lambda: asset_cloud("CloudC", 3, 16, 4),
     "EggMesh": asset_egg,
     "RiftRing": asset_rift_ring,
     "Altar": asset_altar,

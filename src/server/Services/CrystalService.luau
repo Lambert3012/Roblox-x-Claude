@@ -1,7 +1,13 @@
 --!strict
--- Spawns crystals on every CrystalSpot marker and resolves mining hits. Server-authoritative:
+-- Spawns crystals on every CrystalSpot marker and resolves mining. Server-authoritative:
 -- range, cooldown, zone access and backpack space are checked here; a crystal breaks and pays out
 -- exactly once (single-threaded check-and-set on `alive`), split fairly between everyone who hit it.
+--
+-- Feel systems (all server-side so they cannot be faked):
+--   Combo   - fast consecutive hits build a multiplier (up to x3 damage and x2 yield)
+--   Pets    - equipped creatures fly to your target crystal and hit it on their own
+--   Lucky   - Golden (x5) and Rainbow (x25) crystals spawn at random
+--   Drops   - breaking crystals can drop coin bursts and eggs
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -9,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Economy = require(Shared.Config.Economy)
+local Creatures = require(Shared.Config.Creatures)
 local Stats = require(Shared.Logic.Stats)
 local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
@@ -19,7 +26,18 @@ local CrystalModel = require(script.Parent.CrystalModel)
 local CrystalService = {}
 
 local MINE_RANGE = 15 -- studs from the crystal center; generous to absorb latency
+local PET_RANGE = 34 -- pets only help while you are near your target
 local COOLDOWN_SLACK = 0.8 -- accept hits slightly faster than the cooldown (network jitter)
+local COMBO_WINDOW = 1.4 -- seconds between hits that keep the combo alive
+local COMBO_MAX = 40
+
+local LUCKY = {
+	Golden = { chance = 0.06, value = 5, hp = 2 },
+	Rainbow = { chance = 0.012, value = 25, hp = 3.5 },
+}
+-- base pet damage per pet strike, by rarity (scaled by the owner's pick power)
+local PET_DAMAGE = { Common = 0.35, Uncommon = 0.7, Rare = 1.6, Epic = 4, Legendary = 10, Mythic = 28 }
+local EGG_DROP = { Meadow = "Meadow", Caverns = "Crystal", Void = "Void" }
 
 type Crystal = {
 	id: number,
@@ -32,32 +50,49 @@ type Crystal = {
 	model: Model?,
 	contrib: { [Player]: number },
 	seed: number,
+	lucky: string?,
 }
 
 local crystals: { [number]: Crystal } = {}
 local lastHit: { [Player]: number } = {}
+local combo: { [Player]: { n: number, t: number } } = {}
+local petTarget: { [Player]: { id: number, t: number } } = {}
 local folder: Folder
+local rng = Random.new()
 
 local function spawnCrystal(c: Crystal)
 	local def = Economy.Crystals[c.kind]
-	c.hp = def.hp
-	c.maxHp = def.hp
+	c.lucky = nil
+	local roll = rng:NextNumber()
+	if roll < LUCKY.Rainbow.chance then
+		c.lucky = "Rainbow"
+	elseif roll < LUCKY.Rainbow.chance + LUCKY.Golden.chance then
+		c.lucky = "Golden"
+	end
+	local hpMul = c.lucky and LUCKY[c.lucky].hp or 1
+	c.hp = def.hp * hpMul
+	c.maxHp = c.hp
 	c.alive = true
 	c.contrib = {}
 	c.seed += 1
-	local model = CrystalModel.build(c.kind, c.zone, c.pos, c.seed)
+	local model = CrystalModel.build(c.kind, c.zone, c.pos, c.seed, c.lucky)
 	model:SetAttribute("CrystalId", c.id)
 	model:SetAttribute("Kind", c.kind)
 	model:SetAttribute("Zone", c.zone)
 	model:SetAttribute("HP", c.hp)
 	model:SetAttribute("MaxHP", c.maxHp)
+	model:SetAttribute("Lucky", c.lucky)
 	model.Parent = folder
 	CollectionService:AddTag(model, "Crystal")
 	c.model = model
+	if c.lucky == "Rainbow" then
+		PlayerData.fxAll("LuckySpawn", { id = c.id, pos = c.pos, zone = c.zone })
+	end
 end
 
-local function payout(c: Crystal, killer: Player)
+local function payout(c: Crystal)
 	local def = Economy.Crystals[c.kind]
+	local valueMul = c.lucky and LUCKY[c.lucky].value or 1
 	local total = 0
 	for _, dmg in c.contrib do
 		total += dmg
@@ -65,27 +100,83 @@ local function payout(c: Crystal, killer: Player)
 	for player, dmg in c.contrib do
 		if player.Parent then
 			local share = math.clamp(dmg / math.max(total, 1), 0, 1)
+			local cb = combo[player]
+			local comboYield = 1 + math.min(cb and cb.n or 0, COMBO_MAX) / COMBO_MAX
 			PlayerData.mutate(player, function(data)
 				local cap = Stats.capacity(data)
-				local units = math.max(1, math.floor(def.units * Stats.yield(data) * share + 0.5))
+				local units = math.max(1, math.floor(def.units * Stats.yield(data) * share * comboYield + 0.5))
 				local add = math.min(units, cap - data.backpack.count)
 				if add > 0 then
 					data.backpack.count += add
-					data.backpack.value += add * def.value
+					data.backpack.value += add * def.value * valueMul
 				end
 				Progress.bump(data, "mined", 1)
-				Progress.addXp(data, math.max(1, math.floor(def.xp * share + 0.5)))
+				Progress.addXp(data, math.max(1, math.floor(def.xp * share * (c.lucky and 3 or 1) + 0.5)))
+				-- random drops (only for players who did a real share of the work)
+				local drop: any = nil
+				if share >= 0.3 then
+					local r = rng:NextNumber()
+					local eggChance = 0.012 * (c.lucky == "Rainbow" and 10 or (c.lucky == "Golden" and 3 or 1))
+					if r < eggChance then
+						local eggId = EGG_DROP[c.zone] or "Meadow"
+						local stored = 0
+						for _, n in data.eggs do
+							stored += n
+						end
+						if stored < Economy.MAX_STORED_EGGS then
+							data.eggs[eggId] = (data.eggs[eggId] or 0) + 1
+							drop = { egg = eggId }
+						end
+					elseif r < eggChance + 0.08 then
+						local coins = math.floor(def.units * def.value * valueMul * 2 * share + 0.5)
+						Progress.addCoins(data, coins)
+						drop = { coins = coins }
+					end
+				end
 				PlayerData.fx(player, "Gain", {
 					id = c.id,
 					units = add,
 					lost = units - add,
 					pos = c.pos,
 					zone = c.zone,
+					lucky = c.lucky,
+					drop = drop,
 				})
 			end)
 		end
 	end
-	local _ = killer
+end
+
+-- Applies `dmg` from `player` (hand or pets) to crystal c. Returns true if it broke.
+local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean): boolean
+	c.hp -= dmg
+	c.contrib[player] = (c.contrib[player] or 0) + math.min(dmg, c.hp + dmg)
+	local broke = c.hp <= 0
+	PlayerData.fxAll("Hit", { id = c.id, hp = math.max(0, c.hp), max = c.maxHp, by = player.UserId, dmg = dmg, pet = byPet, combo = combo[player] and combo[player].n or 0 })
+	if not broke then
+		if c.model then
+			c.model:SetAttribute("HP", math.max(0, c.hp))
+		end
+		return false
+	end
+	c.alive = false
+	local oldModel = c.model
+	c.model = nil
+	PlayerData.fxAll("Break", { id = c.id, pos = c.pos, zone = c.zone, kind = c.kind, lucky = c.lucky })
+	payout(c)
+	if oldModel then
+		oldModel:Destroy()
+	end
+	for p, t in petTarget do
+		if t.id == c.id then
+			petTarget[p] = nil
+			p:SetAttribute("PetTarget", nil)
+		end
+	end
+	task.delay(Economy.Crystals[c.kind].respawn, function()
+		spawnCrystal(c)
+	end)
+	return true
 end
 
 -- Returns a short reason string when a hit is rejected (used by dev tests; clients ignore it).
@@ -118,31 +209,52 @@ local function onMine(player: Player, target: any): string?
 		end
 		return "full"
 	end
-
-	local dmg = Stats.damage(data)
-	c.hp -= dmg
-	c.contrib[player] = (c.contrib[player] or 0) + math.min(dmg, c.hp + dmg)
-	local broke = c.hp <= 0
-	PlayerData.fxAll("Hit", { id = c.id, hp = math.max(0, c.hp), max = c.maxHp, by = player.UserId, dmg = dmg })
-	if not broke then
-		if c.model then
-			c.model:SetAttribute("HP", math.max(0, c.hp))
-		end
-		return nil
+	-- combo
+	local cb = combo[player]
+	if cb and now - cb.t <= COMBO_WINDOW then
+		cb.n = math.min(cb.n + 1, COMBO_MAX)
+		cb.t = now
+	else
+		cb = { n = 1, t = now }
+		combo[player] = cb
 	end
-	-- break exactly once
-	c.alive = false
-	local oldModel = c.model
-	c.model = nil
-	PlayerData.fxAll("Break", { id = c.id, pos = c.pos, zone = c.zone, kind = c.kind })
-	payout(c, player)
-	if oldModel then
-		oldModel:Destroy()
-	end
-	task.delay(Economy.Crystals[c.kind].respawn, function()
-		spawnCrystal(c)
-	end)
+	-- pets follow this crystal
+	petTarget[player] = { id = c.id, t = now }
+	player:SetAttribute("PetTarget", c.id)
+	local mul = 1 + math.min(cb.n, COMBO_MAX) / (COMBO_MAX / 2) -- up to x3
+	damage(c, player, Stats.damage(data) * mul, false)
 	return nil
+end
+
+-- Pets strike their owner's current target twice a second.
+local function petTick()
+	local now = os.clock()
+	for player, t in petTarget do
+		local c = crystals[t.id]
+		local data = PlayerData.get(player)
+		if not c or not c.alive or not data or now - t.t > 6 or #data.equipped == 0 then
+			petTarget[player] = nil
+			player:SetAttribute("PetTarget", nil)
+			continue
+		end
+		if not Guard.near(player, c.pos, PET_RANGE) or data.backpack.count >= Stats.capacity(data) then
+			continue
+		end
+		local power = Stats.upgradeValue(data, "Power")
+		local pets = Stats.petBonuses(data)
+		local dmg = 0
+		for _, uid in data.equipped do
+			local pet = data.pets[uid]
+			local def = pet and Creatures.ById[pet.id]
+			if def then
+				dmg += PET_DAMAGE[def.rarity] or 0.3
+			end
+		end
+		dmg *= power * (1 + pets.Mining / 200)
+		if dmg > 0 then
+			damage(c, player, dmg, true)
+		end
+	end
 end
 
 local function zoneOf(kind: string): string
@@ -169,6 +281,7 @@ function CrystalService.start()
 				model = nil,
 				contrib = {},
 				seed = nextId * 17,
+				lucky = nil,
 			}
 			crystals[nextId] = c
 			spawnCrystal(c)
@@ -179,8 +292,16 @@ function CrystalService.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastHit[player] = nil
+		combo[player] = nil
+		petTarget[player] = nil
 		for _, c in crystals do
 			c.contrib[player] = nil
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			petTick()
 		end
 	end)
 end

@@ -533,6 +533,9 @@ local function applySpeed(player: Player, data: any)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum then
 		local speed = Stats.walkSpeed(data)
+		if player:GetAttribute("Sprinting") then
+			speed *= 1.4
+		end
 		if carryingCheck(player) then
 			speed *= Economy.Heist.CARRY_SPEED_FACTOR
 		end
@@ -674,6 +677,13 @@ function IslandService.start()
 		table.insert(portals, { pos = (m :: BasePart).Position, target = m:GetAttribute("Target"), from = m:GetAttribute("From") })
 	end
 	Remotes.get("Travel").OnServerInvoke = IslandService.travel
+	Remotes.get("Sprint").OnServerEvent:Connect(function(player, on)
+		if typeof(on) ~= "boolean" or not Guard.rate(player, "sprint", 0.1) then
+			return
+		end
+		player:SetAttribute("Sprinting", on or nil)
+		IslandService.applySpeed(player)
+	end)
 
 	local function onAdded(player: Player)
 		assign(player)

@@ -87,19 +87,24 @@ local function play(p: any)
 		s.glow.BackgroundTransparency = 0
 		Theme.tween(s.glow, 0.6 / speed, { BackgroundTransparency = 0.55 })
 		s.vf:Destroy()
-		local model = CreatureVisual.build(s.r.id, 1)
-		local vf = Theme.viewport(model, UDim2.fromOffset(width, width), s.holder, 160, 1.7)
-		local scale = new("UIScale", { Scale = 0.2, Parent = vf })
-		Theme.tween(scale, 0.45 / speed, { Scale = 1 }, Enum.EasingStyle.Back)
-		-- slow turntable
+		-- painted portrait pops in with a spin, rays rotate behind it
+		local rays = new("ImageLabel", { Size = UDim2.fromOffset(width * 1.4, width * 1.4), Position = UDim2.fromOffset(width * 0.5, width * 0.45), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = "rbxasset://textures/particles/sparkles_main.dds", ImageColor3 = col, ImageTransparency = 0.25, Parent = s.holder })
 		task.spawn(function()
-			local cam = vf.CurrentCamera :: Camera
-			local cf, ext = model:GetBoundingBox()
-			local r = math.max(ext.X, ext.Y, ext.Z)
-			local a0 = os.clock()
-			while vf.Parent do
-				local a = math.rad(160) + (os.clock() - a0) * 0.8
-				cam.CFrame = CFrame.lookAt(cf.Position + Vector3.new(math.sin(a) * r * 1.7, r * 0.35, math.cos(a) * r * 1.7), cf.Position)
+			while rays.Parent do
+				rays.Rotation += 0.6
+				RunService.RenderStepped:Wait()
+			end
+		end)
+		local portrait = Theme.creatureIcon(s.r.id, UDim2.fromOffset(width, width), s.holder)
+		portrait.ZIndex = 3
+		local scale = new("UIScale", { Scale = 0.1, Parent = portrait })
+		portrait.Rotation = -25
+		Theme.tween(scale, 0.5 / speed, { Scale = 1 }, Enum.EasingStyle.Back)
+		Theme.tween(portrait, 0.6 / speed, { Rotation = 0 }, Enum.EasingStyle.Back)
+		task.spawn(function()
+			local t0 = os.clock()
+			while portrait.Parent do
+				portrait.Position = UDim2.fromOffset(0, math.sin((os.clock() - t0) * 2.4) * 6)
 				RunService.RenderStepped:Wait()
 			end
 		end)

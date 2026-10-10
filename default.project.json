@@ -29,7 +29,7 @@
     },
     "StarterPlayer": {
       "$properties": {
-        "CharacterWalkSpeed": 16
+        "CharacterWalkSpeed": 22
       },
       "StarterPlayerScripts": {
         "Client": {
