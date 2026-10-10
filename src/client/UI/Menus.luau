@@ -150,7 +150,7 @@ builders.Pets = function(root, data, args)
 	end
 	local list = {}
 	for uid, pet in data.pets do
-		table.insert(list, { uid = uid, id = pet.id, golden = pet.golden, power = Creatures.power(pet.id, pet.golden), eq = table.find(data.equipped, uid) ~= nil })
+		table.insert(list, { uid = uid, id = pet.id, golden = pet.golden, level = (Stats.petLevel(pet)), power = Stats.petPower(pet), eq = table.find(data.equipped, uid) ~= nil })
 	end
 	table.sort(list, function(a, b)
 		if a.eq ~= b.eq then
@@ -182,6 +182,13 @@ builders.Pets = function(root, data, args)
 			Theme.icon("star", UDim2.fromOffset(28, 28), card, { Position = UDim2.new(1, -2, 0, -6), AnchorPoint = Vector2.new(1, 0), ZIndex = 4 })
 		end
 		Theme.text({ Size = UDim2.new(1, -6, 0, 20), Position = UDim2.fromOffset(3, 78), Text = def.name, TextColor3 = C.ink, MaxSize = 16, Parent = card })
+		if e.level > 1 then
+			local maxed = e.level >= Economy.PetLevel.MAX
+			local pill = new("Frame", { Size = UDim2.fromOffset(maxed and 46 or 38, 20), Position = UDim2.new(1, 4, 0, 26), AnchorPoint = Vector2.new(1, 0), BackgroundColor3 = maxed and Color3.fromRGB(240, 90, 160) or C.blue, ZIndex = 4, Parent = card })
+			new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = pill })
+			Theme.stroke(2).Parent = pill
+			Theme.text({ Size = UDim2.new(1, -4, 1, -2), Position = UDim2.fromOffset(2, 1), Text = maxed and "MAX" or `Lv{e.level}`, Stroke = 1.5, MaxSize = 14, ZIndex = 5, Parent = pill })
+		end
 		if e.eq then
 			local tag = new("Frame", { Size = UDim2.fromOffset(28, 28), Position = UDim2.fromOffset(-6, -6), BackgroundColor3 = C.green, Parent = card })
 			new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = tag })
@@ -230,7 +237,17 @@ builders.Pets = function(root, data, args)
 	Theme.creatureIcon(def.id, UDim2.new(1, -20, 0, 130), detail).Position = UDim2.fromOffset(10, 6)
 	Theme.text({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 136), Text = (sel.golden and "Golden " or "") .. def.name, TextColor3 = sel.golden and Color3.fromRGB(214, 140, 0) or C.ink, MaxSize = 28, Parent = detail })
 	rarityTag(detail, def.rarity, UDim2.new(0.5, -55, 0, 168), UDim2.fromOffset(110, 24))
-	Theme.text({ Size = UDim2.new(1, -20, 0, 50), Position = UDim2.fromOffset(10, 196), Text = bonusText(def.bonuses), TextColor3 = Color3.fromRGB(50, 140, 70), Font = Theme.FONT_BODY, MaxSize = 18, Parent = detail })
+	Theme.text({ Size = UDim2.new(1, -20, 0, 50), Position = UDim2.fromOffset(10, 196), Text = bonusText(Stats.petBonusesOf(sel)), TextColor3 = Color3.fromRGB(50, 140, 70), Font = Theme.FONT_BODY, MaxSize = 18, Parent = detail })
+	-- level + xp bar: creatures level up while they follow you (mining) or dig on expeditions
+	local level, into, need = Stats.petLevel(sel)
+	local maxed = need == 0
+	Theme.text({ Size = UDim2.new(0.5, -10, 0, 22), Position = UDim2.fromOffset(10, 250), Text = maxed and "MAX LEVEL" or `Level {level}`, TextColor3 = maxed and Color3.fromRGB(220, 60, 150) or C.blue, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 20, Parent = detail })
+	Theme.text({ Size = UDim2.new(0.5, -10, 0, 22), Position = UDim2.new(0.5, 0, 0, 250), Text = maxed and `+{math.floor((level - 1) * Economy.PetLevel.PER_LEVEL * 100 + 0.5)}% all` or `{into} / {need} XP`, TextColor3 = C.grey, Font = Theme.FONT_BODY, TextXAlignment = Enum.TextXAlignment.Right, MaxSize = 16, Parent = detail })
+	local xpBar = new("Frame", { Size = UDim2.new(1, -20, 0, 14), Position = UDim2.fromOffset(10, 274), BackgroundColor3 = Color3.fromRGB(60, 50, 80), Parent = detail })
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = xpBar })
+	Theme.stroke(2).Parent = xpBar
+	local fill = new("Frame", { Size = UDim2.fromScale(maxed and 1 or math.clamp(into / math.max(need, 1), 0.04, 1), 1), BackgroundColor3 = maxed and Color3.fromRGB(240, 90, 160) or Color3.fromRGB(90, 190, 255), Parent = xpBar })
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = fill })
 	local eq = table.find(data.equipped, uid) ~= nil
 	if not sel.golden then
 		local same = 0
@@ -684,7 +701,7 @@ builders.Expedition = function(root, data, args)
 	local idle = {}
 	for uid, pet in data.pets do
 		if not table.find(data.equipped, uid) and not away[uid] then
-			table.insert(idle, { uid = uid, id = pet.id, golden = pet.golden, power = Creatures.power(pet.id, pet.golden) })
+			table.insert(idle, { uid = uid, id = pet.id, golden = pet.golden, power = Stats.petPower(pet) })
 		end
 	end
 	table.sort(idle, function(a, b)
@@ -735,7 +752,7 @@ builders.Expedition = function(root, data, args)
 			for _, uid in e.pets do
 				local pet = data.pets[uid]
 				if pet then
-					power += Creatures.power(pet.id, pet.golden)
+					power += Stats.petPower(pet)
 				end
 			end
 			local lootText = `Loot: ~{Theme.fmt(Economy.expeditionCoins(power, e.dur, zone))} coins\n{math.floor(XP.EGG_CHANCE[e.dur] * 100 + 0.5)}% egg chance`
@@ -816,13 +833,21 @@ builders.Daily = function(root, data)
 		local special = r.pet ~= nil
 		local w = special and 150 or 100
 		local bg = claimed and Color3.fromRGB(214, 226, 214) or (special and Color3.fromRGB(255, 226, 246) or C.panel)
-		local card = Theme.panel({ Size = UDim2.fromOffset(w, isToday and 300 or 280), Color = bg, Radius = 16, StrokeWidth = isToday and 5 or 3, LayoutOrder = day, Parent = row })
+		local card = Theme.panel({ Size = UDim2.fromOffset(w, 290), Color = bg, Radius = 16, StrokeWidth = isToday and 5 or 3, LayoutOrder = day, Parent = row })
 		if isToday then
 			-- today glows gold (recolor the panel's own stroke; a second UIStroke would be ignored)
 			local st = card:FindFirstChildOfClass("UIStroke")
 			if st then
 				st.Color = C.coin
 			end
+			-- same height as the others (a taller card broke the row); it breathes instead
+			local scale = new("UIScale", { Parent = card })
+			task.spawn(function()
+				while card.Parent do
+					scale.Scale = 1.03 + math.sin(os.clock() * 4) * 0.025
+					task.wait()
+				end
+			end)
 		end
 		Theme.text({ Size = UDim2.new(1, -10, 0, 26), Position = UDim2.fromOffset(5, 6), Text = `DAY {day}`, TextColor3 = special and Color3.fromRGB(220, 60, 150) or C.ink, MaxSize = 22, Parent = card })
 		local art = new("Frame", { Size = UDim2.new(1, -10, 0, special and 140 or 90), Position = UDim2.fromOffset(5, 36), BackgroundTransparency = 1, Parent = card })
@@ -852,7 +877,9 @@ builders.Daily = function(root, data)
 		Theme.text({ Size = UDim2.new(1, -10, 0, 48), Position = UDim2.new(0, 5, 0, special and 204 or 132), Text = label, TextColor3 = C.ink, Font = Theme.FONT_BODY, TextWrapped = true, MaxSize = 17, Parent = card })
 		if claimed then
 			Theme.text({ Size = UDim2.new(1, -10, 0, 30), Position = UDim2.new(0, 5, 1, -40), Text = "CLAIMED", TextColor3 = Color3.fromRGB(60, 150, 80), Stroke = 0, MaxSize = 20, Parent = card })
-		elseif not isToday then
+		elseif isToday then
+			Theme.text({ Size = UDim2.new(1, -10, 0, 30), Position = UDim2.new(0, 5, 1, -40), Text = "TODAY!", TextColor3 = Color3.fromRGB(235, 150, 20), MaxSize = 22, Parent = card })
+		else
 			-- normal cards have room at the bottom; the wide pet card keeps it in the corner
 			local pos = special and UDim2.new(1, -4, 0, 4) or UDim2.new(0.5, 0, 1, -12)
 			local anchor = special and Vector2.new(1, 0) or Vector2.new(0.5, 1)

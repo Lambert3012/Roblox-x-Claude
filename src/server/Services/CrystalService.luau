@@ -152,6 +152,7 @@ local function payout(c: Crystal)
 					data.backpack.value += add * def.value * valueMul
 				end
 				Progress.bump(data, "mined", 1)
+				Progress.petXp(player, data, data.equipped, (Economy.PetLevel.BREAK_XP[c.zone] or 1) * (c.lucky and 3 or 1))
 				Progress.addXp(data, math.max(1, math.floor(def.xp * share * (c.lucky and 3 or 1) + 0.5)))
 				-- random drops (only for players who did a real share of the work)
 				local drop: any = nil
@@ -338,7 +339,7 @@ local function petTick()
 			local pet = data.pets[uid]
 			local def = pet and Creatures.ById[pet.id]
 			if def then
-				dmg += PET_DAMAGE[def.rarity] or 0.3
+				dmg += (PET_DAMAGE[def.rarity] or 0.3) * (1 + (Stats.petLevel(pet) - 1) * Economy.PetLevel.PER_LEVEL)
 			end
 		end
 		dmg *= power * (1 + pets.Mining / 200)

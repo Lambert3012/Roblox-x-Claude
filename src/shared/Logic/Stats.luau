@@ -13,6 +13,46 @@ function Stats.upgradeValue(data: any, id: string): number
 	return def.effect(math.clamp(data.upgrades[id] or 0, 0, def.max))
 end
 
+-- Level of a creature from its total XP. Returns level, xp into this level, xp needed for the next
+-- (need = 0 at max level).
+function Stats.petLevel(pet: any): (number, number, number)
+	local xp = pet.xp or 0
+	local level = 1
+	while level < Economy.PetLevel.MAX do
+		local need = Economy.petXpNeed(level)
+		if xp < need then
+			return level, xp, need
+		end
+		xp -= need
+		level += 1
+	end
+	return level, 0, 0
+end
+
+-- Multiplier on all bonuses of one creature (golden x level).
+function Stats.petMult(pet: any): number
+	local level = Stats.petLevel(pet)
+	return (pet.golden and Economy.GOLDEN_MULT or 1) * (1 + (level - 1) * Economy.PetLevel.PER_LEVEL)
+end
+
+-- "Equip best" power including golden and level.
+function Stats.petPower(pet: any): number
+	return Creatures.power(pet.id, false) * Stats.petMult(pet)
+end
+
+-- Bonuses of one creature (percent), golden and level applied.
+function Stats.petBonusesOf(pet: any): { [string]: number }
+	local def = Creatures.ById[pet.id]
+	local out = {}
+	if def then
+		local mult = Stats.petMult(pet)
+		for k, v in def.bonuses do
+			out[k] = math.floor(v * mult + 0.5)
+		end
+	end
+	return out
+end
+
 -- Sum of equipped creature bonuses per category, in percent.
 function Stats.petBonuses(data: any): { [string]: number }
 	local sums = { Mining = 0, Sell = 0, Capacity = 0, Speed = 0, Rift = 0 }
@@ -20,7 +60,7 @@ function Stats.petBonuses(data: any): { [string]: number }
 		local pet = data.pets[uid]
 		local def = pet and Creatures.ById[pet.id]
 		if def then
-			local mult = pet.golden and Economy.GOLDEN_MULT or 1
+			local mult = Stats.petMult(pet)
 			for k, v in def.bonuses do
 				sums[k] += v * mult
 			end
@@ -146,6 +186,12 @@ function Stats.missionValue(data: any, stat: string): number
 		return data.rebirths
 	elseif stat == "extractor" then
 		return data.buildings.Extractor or 0
+	elseif stat == "petLevel" then
+		local best = data.stats.petLevel or 1
+		for _, pet in data.pets do
+			best = math.max(best, (Stats.petLevel(pet)))
+		end
+		return best
 	elseif stat == "equipped" then
 		return math.max(#data.equipped, data.stats.equipped or 0)
 	end

@@ -28,6 +28,33 @@ function Progress.addXp(data: any, amount: number)
 	data.xp += math.max(0, math.floor(amount))
 end
 
+-- total XP of a max-level creature; anything above is wasted, so it is capped there
+local PET_XP_CAP = 0
+for l = 1, Economy.PetLevel.MAX - 1 do
+	PET_XP_CAP += Economy.petXpNeed(l)
+end
+
+-- Adds creature XP inside a mutate and plays a level-up burst for every creature that levels.
+-- `slot` in the fx payload is the creature's index in data.equipped (nil when not following you).
+function Progress.petXp(player: Player, data: any, uids: { string }, amount: number)
+	amount = math.max(0, math.floor(amount))
+	if amount == 0 then
+		return
+	end
+	for _, uid in uids do
+		local pet = data.pets[uid]
+		if pet and (pet.xp or 0) < PET_XP_CAP then
+			local before = Stats.petLevel(pet)
+			pet.xp = math.min(PET_XP_CAP, (pet.xp or 0) + amount)
+			local after = Stats.petLevel(pet)
+			if after > before then
+				data.stats.petLevel = math.max(data.stats.petLevel or 0, after)
+				PlayerData.fx(player, "PetLevel", { uid = uid, id = pet.id, level = after, slot = table.find(data.equipped, uid) })
+			end
+		end
+	end
+end
+
 local resolving: { [Player]: boolean } = {}
 
 local function resolve(player: Player, data: any)

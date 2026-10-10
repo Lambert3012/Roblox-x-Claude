@@ -7,7 +7,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Economy = require(Shared.Config.Economy)
-local Creatures = require(Shared.Config.Creatures)
 local Stats = require(Shared.Logic.Stats)
 local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
@@ -37,7 +36,7 @@ local function power(data: any, uids: { string }): number
 	for _, uid in uids do
 		local pet = data.pets[uid]
 		if pet then
-			p += Creatures.power(pet.id, pet.golden)
+			p += Stats.petPower(pet)
 		end
 	end
 	return p
@@ -71,7 +70,7 @@ function ExpeditionService.action(player: Player, action: any, shaft: any, dur: 
 			local idle = {}
 			for uid, pet in data.pets do
 				if not table.find(data.equipped, uid) and not busy[uid] then
-					table.insert(idle, { uid = uid, power = Creatures.power(pet.id, pet.golden) })
+					table.insert(idle, { uid = uid, power = Stats.petPower(pet) })
 				end
 			end
 			if #idle == 0 then
@@ -100,6 +99,7 @@ function ExpeditionService.action(player: Player, action: any, shaft: any, dur: 
 				math.floor(Economy.expeditionCoins(power(data, e.pets), e.dur, zone) * (0.85 + rng:NextNumber() * 0.3))
 			Progress.addCoins(data, coins)
 			Progress.addXp(data, 15 * CFG.MULT[e.dur])
+			Progress.petXp(player, data, e.pets, Economy.PetLevel.EXPEDITION_XP[e.dur] * ({ 1, 3, 8 })[zone])
 			local egg = nil
 			if rng:NextNumber() < (CFG.EGG_CHANCE[e.dur] or 0) then
 				local stored = 0

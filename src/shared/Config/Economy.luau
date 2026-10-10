@@ -173,6 +173,20 @@ end
 Economy.FUSE_COUNT = 5
 Economy.GOLDEN_MULT = 2.5
 
+-- Creature levels: equipped creatures earn XP from every crystal you break (more in later zones) and
+-- from expeditions. Each level adds PER_LEVEL to all of the creature's bonuses (Lv 25 = +96%).
+Economy.PetLevel = {
+	MAX = 25,
+	PER_LEVEL = 0.04,
+	BREAK_XP = { Meadow = 1, Caverns = 3, Void = 8 }, -- per crystal break, x3 on lucky crystals
+	EXPEDITION_XP = { 25, 110, 300 }, -- per creature, by expedition duration
+}
+
+-- XP needed to go from `level` to `level + 1`.
+function Economy.petXpNeed(level: number): number
+	return math.floor(10 * level ^ 1.5)
+end
+
 -- Island buildings. Each level has a cost and a concrete effect described in text.
 Economy.Buildings = {
 	Incubator = {

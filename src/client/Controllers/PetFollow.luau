@@ -184,6 +184,13 @@ local function watch(p: Player)
 	rebuild(p)
 end
 
+-- The model following `p` in equipped slot `slot` (nil if not rendered).
+function PetFollow.modelFor(p: Player, slot: number): Model?
+	local list = followers[p]
+	local f = list and list[slot]
+	return f and f.model
+end
+
 function PetFollow.start()
 	folder = Instance.new("Folder")
 	folder.Name = "ClientPets"

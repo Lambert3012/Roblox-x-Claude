@@ -51,7 +51,7 @@ return function(DevCommands: any)
 		end
 		local pets = {}
 		for uid, pet in d.pets do
-			table.insert(pets, uid .. "=" .. pet.id)
+			table.insert(pets, uid .. "=" .. pet.id .. (pet.xp and ("@" .. pet.xp) or ""))
 		end
 		return HttpService:JSONEncode({
 			coins = d.coins,
@@ -87,6 +87,16 @@ return function(DevCommands: any)
 			elseif field == "zone" then
 				d.zones[tostring(amount)] = true
 			end
+		end)
+		return "ok"
+	end)
+
+	-- Creature XP for every equipped creature (plays the real level-up fx).
+	DevCommands.register("petxp", function(amount: number, name: string?)
+		local Progress = require(Services.Progress) :: any
+		local p = who(name)
+		PlayerData.mutate(p, function(d)
+			Progress.petXp(p, d, d.equipped, amount)
 		end)
 		return "ok"
 	end)

@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local PetFollow = require(script.Parent.PetFollow)
 local State = require(script.Parent.State)
 local Sound = require(script.Parent.Sound)
 local Hud = require(script.Parent.Parent.UI.Hud)
@@ -73,8 +74,67 @@ local function onGain(p: any)
 	end
 end
 
+-- creature level-up ------------------------------------------------------------------------------
+
+local MILESTONE = { [5] = true, [10] = true, [15] = true, [20] = true, [25] = true }
+
+-- A "LEVEL UP!" card rises over the creature that levelled, with a ring of sparkles around it.
+-- Milestone levels also get a full banner; small levels only the in-world burst (they come often).
+local function onPetLevel(p: any)
+	local Creatures = require(ReplicatedStorage.Shared.Config.Creatures) :: any
+	local def = Creatures.ById[p.id]
+	local name = def and def.name or p.id
+	Sound.play("LevelUp")
+	local model = p.slot and PetFollow.modelFor(player, p.slot)
+	local anchor = model and model.PrimaryPart or (model and model:FindFirstChildWhichIsA("BasePart", true))
+	if anchor then
+		local maxed = p.level >= 25
+		local col = maxed and Color3.fromRGB(255, 110, 190) or Color3.fromRGB(110, 210, 255)
+		local bb = new("BillboardGui", { Size = UDim2.fromOffset(190, 70), StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0), AlwaysOnTop = true, LightInfluence = 0, MaxDistance = 200, Adornee = anchor, Parent = anchor })
+		local t1 = Theme.text({ Size = UDim2.new(1, 0, 0, 38), Text = maxed and "MAX LEVEL!" or "LEVEL UP!", TextColor3 = col, Stroke = 3, MaxSize = 34, Parent = bb })
+		local t2 = Theme.text({ Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 38), Text = `Lv {p.level}`, TextColor3 = Color3.new(1, 1, 1), Stroke = 2.5, MaxSize = 26, Parent = bb })
+		local scale = new("UIScale", { Scale = 0.2, Parent = bb })
+		Theme.tween(scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+		Theme.tween(bb, 1.6, { StudsOffsetWorldSpace = Vector3.new(0, 6, 0) }, Enum.EasingStyle.Quad)
+		task.delay(1.1, function()
+			Theme.tween(t1, 0.5, { TextTransparency = 1 })
+			Theme.tween(t2, 0.5, { TextTransparency = 1 })
+			for _, st in bb:GetDescendants() do
+				if st:IsA("UIStroke") then
+					Theme.tween(st, 0.5, { Transparency = 1 })
+				end
+			end
+		end)
+		game:GetService("Debris"):AddItem(bb, 1.8)
+		-- sparkle ring + upward streaks
+		local att = new("Attachment", { Parent = anchor })
+		local burst = new("ParticleEmitter", {
+			Texture = "rbxasset://textures/particles/sparkles_main.dds",
+			Color = ColorSequence.new(col, Color3.new(1, 1, 1)),
+			LightEmission = 0.6,
+			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) }),
+			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }),
+			Lifetime = NumberRange.new(0.6, 1.1),
+			Speed = NumberRange.new(5, 9),
+			SpreadAngle = Vector2.new(180, 180),
+			Acceleration = Vector3.new(0, 6, 0),
+			Drag = 3,
+			Rate = 0,
+			Parent = att,
+		})
+		burst:Emit(maxed and 60 or 30)
+		game:GetService("Debris"):AddItem(att, 1.5)
+	end
+	if MILESTONE[p.level] then
+		Hud.banner(`{string.upper(name)} LV {p.level}!`, `+{(p.level - 1) * 4}% to all its bonuses`, Color3.fromRGB(70, 160, 255), "star")
+	else
+		Hud.toast(`{name} reached level {p.level}!`, "good")
+	end
+end
+
 function Juice.start()
 	buildCombo()
+	State.onFx("PetLevel", onPetLevel)
 	-- always-fast movement: a slightly wider field of view sells the speed
 	workspace.CurrentCamera.FieldOfView = 76
 

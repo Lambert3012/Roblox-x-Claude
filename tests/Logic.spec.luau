@@ -187,4 +187,29 @@ return function(t: any)
 			end
 		end
 	end)
+
+	t.test("creature levels: xp curve, bonus multiplier and save migration", function()
+		t.eq(Stats.petLevel({ id = "Pebblit" }), 1)
+		local need1 = Economy.petXpNeed(1)
+		local l, into, need = Stats.petLevel({ id = "Pebblit", xp = need1 })
+		t.eq(l, 2)
+		t.eq(into, 0)
+		t.eq(need, Economy.petXpNeed(2))
+		local total = 0
+		for lv = 1, Economy.PetLevel.MAX - 1 do
+			total += Economy.petXpNeed(lv)
+		end
+		local maxL, _, maxNeed = Stats.petLevel({ id = "Pebblit", xp = total * 3 })
+		t.eq(maxL, Economy.PetLevel.MAX)
+		t.eq(maxNeed, 0)
+		-- level multiplies on top of golden
+		local base = Stats.petMult({ id = "Pebblit", golden = true })
+		t.eq(base, Economy.GOLDEN_MULT)
+		local lv25 = Stats.petMult({ id = "Pebblit", golden = true, xp = total })
+		t.ok(math.abs(lv25 - Economy.GOLDEN_MULT * (1 + 24 * Economy.PetLevel.PER_LEVEL)) < 1e-9, "lv25 mult " .. lv25)
+		-- migration keeps xp, drops junk
+		local d = Schema.migrate({ pets = { p1 = { id = "Pebblit", xp = 123 }, p2 = { id = "Pebblit", xp = "x" } }, petSeq = 2 })
+		t.eq(d.pets.p1.xp, 123)
+		t.eq(d.pets.p2.xp, nil)
+	end)
 end

@@ -171,7 +171,7 @@ function PetService.giveCreature(player: Player, data: any, id: string): string?
 		local weakest, weakestPower = nil, math.huge
 		for i, u in data.equipped do
 			local pet = data.pets[u]
-			local p = pet and Creatures.power(pet.id, pet.golden) or 0
+			local p = pet and Stats.petPower(pet) or 0
 			if p < weakestPower then
 				weakest, weakestPower = i, p
 			end
@@ -214,7 +214,7 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 			end
 			for id, pet in data.pets do
 				if not away[id] then
-					table.insert(list, { uid = id, power = Creatures.power(pet.id, pet.golden) })
+					table.insert(list, { uid = id, power = Stats.petPower(pet) })
 				end
 			end
 			table.sort(list, function(a, b)
@@ -265,6 +265,10 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 				return false, `Need {Economy.FUSE_COUNT} {sel.id} (you have {#same})`
 			end
 			local wasEquipped = false
+			local bestXp = 0
+			for _, id in same do
+				bestXp = math.max(bestXp, data.pets[id].xp or 0)
+			end
 			for _, id in same do
 				local idx = table.find(data.equipped, id)
 				if idx then
@@ -275,6 +279,7 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 			end
 			local newUid = newPet(data, sel.id)
 			data.pets[newUid].golden = true
+			data.pets[newUid].xp = if bestXp > 0 then bestXp else nil
 			if wasEquipped then
 				table.insert(data.equipped, newUid)
 			end

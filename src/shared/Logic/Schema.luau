@@ -90,7 +90,8 @@ function Schema.migrate(raw: any): any
 	local count = 0
 	for uid, pet in map(raw.pets) do
 		if typeof(uid) == "string" and typeof(pet) == "table" and Creatures.ById[pet.id] and count < Economy.PET_INVENTORY_CAP then
-			d.pets[uid] = { id = pet.id, golden = pet.golden == true or nil }
+			local xp = math.floor(num(pet.xp, 0, 0, 1e7))
+			d.pets[uid] = { id = pet.id, golden = pet.golden == true or nil, xp = if xp > 0 then xp else nil }
 			count += 1
 			local n = tonumber(string.match(uid, "%d+"))
 			if n and n > seq then

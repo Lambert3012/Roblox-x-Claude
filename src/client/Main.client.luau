@@ -26,7 +26,7 @@ State.onChanged(function(data)
 	Sound.setEnabled(data.settings.sfx ~= false, data.settings.music ~= false)
 end)
 
-for _, name in { "Mining", "PetFollow", "WorldFx", "Interact", "Prompts", "Hatch", "Guide", "Heist", "Juice", "Shafts", "Rewards" } do
+for _, name in { "Mining", "PetFollow", "WorldFx", "Interact", "Prompts", "Hatch", "Guide", "Heist", "Juice", "Shafts", "Rewards", "LightCull" } do
 	local m = Controllers:FindFirstChild(name)
 	if m then
 		local ok, err = pcall(function()
