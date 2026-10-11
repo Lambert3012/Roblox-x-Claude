@@ -29,10 +29,23 @@ function Stats.petLevel(pet: any): (number, number, number)
 	return level, 0, 0
 end
 
--- Multiplier on all bonuses of one creature (golden x level).
+-- Multiplier on all bonuses of one creature (golden x shiny x level).
 function Stats.petMult(pet: any): number
 	local level = Stats.petLevel(pet)
-	return (pet.golden and Economy.GOLDEN_MULT or 1) * (1 + (level - 1) * Economy.PetLevel.PER_LEVEL)
+	return (pet.golden and Economy.GOLDEN_MULT or 1) * (pet.shiny and Economy.Shiny.MULT or 1) * (1 + (level - 1) * Economy.PetLevel.PER_LEVEL)
+end
+
+function Stats.countShinies(data: any): number
+	local n = 0
+	for _ in data.shinyDex or {} do
+		n += 1
+	end
+	return n
+end
+
+-- Id string for CreatureVisual.build: "*" = golden, "~" = shiny.
+function Stats.visualId(pet: any): string
+	return pet.id .. (if pet.golden then "*" else "") .. (if pet.shiny then "~" else "")
 end
 
 -- "Equip best" power including golden and level.

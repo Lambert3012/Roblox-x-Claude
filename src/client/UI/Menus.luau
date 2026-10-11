@@ -124,7 +124,12 @@ builders.Pets = function(root, data, args)
 		for i, def in Creatures.List do
 			local known = data.discovered[def.id]
 			local card = Theme.panel({ Size = UDim2.fromOffset(112, 140), Color = known and C.panel or Color3.fromRGB(210, 205, 225), Radius = 12, StrokeWidth = 3, LayoutOrder = i, Parent = s })
-			Theme.creatureIcon(def.id, UDim2.new(1, -8, 0, 78), card, not known).Position = UDim2.fromOffset(4, 4)
+			local icon = Theme.creatureIcon(def.id, UDim2.new(1, -8, 0, 78), card, not known)
+			icon.Position = UDim2.fromOffset(4, 4)
+			if data.shinyDex[def.id] then
+				-- you've owned a shiny one: the index card shimmers
+				Theme.shiny(icon)
+			end
 			Theme.text({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 82), Text = known and def.name or "???", TextColor3 = C.ink, MaxSize = 18, Parent = card })
 			rarityTag(card, def.rarity, UDim2.new(0.5, -48, 0, 110))
 			if known then
@@ -135,7 +140,7 @@ builders.Pets = function(root, data, args)
 		Theme.text({
 			Size = UDim2.new(1, 0, 0, 26),
 			Position = UDim2.new(0, 0, 1, -28),
-			Text = `Discovered {Stats.countDiscovered(data)} / {#Creatures.List} creatures`,
+			Text = `Discovered {Stats.countDiscovered(data)} / {#Creatures.List} creatures   ·   Shinies {Stats.countShinies(data)}`,
 			TextColor3 = C.ink,
 			MaxSize = 22,
 			Parent = root,
@@ -152,7 +157,7 @@ builders.Pets = function(root, data, args)
 	end
 	local list = {}
 	for uid, pet in data.pets do
-		table.insert(list, { uid = uid, id = pet.id, golden = pet.golden, level = (Stats.petLevel(pet)), power = Stats.petPower(pet), eq = table.find(data.equipped, uid) ~= nil })
+		table.insert(list, { uid = uid, id = pet.id, golden = pet.golden, shiny = pet.shiny, level = (Stats.petLevel(pet)), power = Stats.petPower(pet), eq = table.find(data.equipped, uid) ~= nil })
 	end
 	table.sort(list, function(a, b)
 		if a.eq ~= b.eq then
@@ -178,7 +183,10 @@ builders.Pets = function(root, data, args)
 		local card = new("TextButton", { Size = UDim2.fromOffset(96, 104), BackgroundColor3 = sel and Color3.fromRGB(255, 240, 200) or C.panel, Text = "", AutoButtonColor = false, LayoutOrder = i, Parent = s })
 		Theme.corner(12).Parent = card
 		Theme.stroke(sel and 4 or 3, sel and C.orange or Creatures.RARITY_COLOR[def.rarity]).Parent = card
-		Theme.creatureIcon(e.id, UDim2.new(1, -6, 0, 72), card).Position = UDim2.fromOffset(3, 3)
+		Theme.petIcon(e.id, e.shiny, UDim2.new(1, -6, 0, 72), card).Position = UDim2.fromOffset(3, 3)
+		if e.shiny then
+			card.BackgroundColor3 = Color3.fromRGB(215, 245, 255)
+		end
 		if e.golden then
 			card.BackgroundColor3 = Color3.fromRGB(255, 226, 130)
 			Theme.icon("star", UDim2.fromOffset(28, 28), card, { Position = UDim2.new(1, -2, 0, -6), AnchorPoint = Vector2.new(1, 0), ZIndex = 4 })
@@ -236,8 +244,15 @@ builders.Pets = function(root, data, args)
 	end
 	local def = Creatures.ById[sel.id]
 	local uid = ui.selected :: string
-	Theme.creatureIcon(def.id, UDim2.new(1, -20, 0, 130), detail).Position = UDim2.fromOffset(10, 6)
-	Theme.text({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 136), Text = (sel.golden and "Golden " or "") .. def.name, TextColor3 = sel.golden and Color3.fromRGB(214, 140, 0) or C.ink, MaxSize = 28, Parent = detail })
+	Theme.petIcon(def.id, sel.shiny, UDim2.new(1, -20, 0, 130), detail).Position = UDim2.fromOffset(10, 6)
+	Theme.text({
+		Size = UDim2.new(1, -20, 0, 30),
+		Position = UDim2.fromOffset(10, 136),
+		Text = (sel.shiny and "Shiny " or "") .. (sel.golden and "Golden " or "") .. def.name,
+		TextColor3 = if sel.shiny then Color3.fromRGB(20, 150, 200) elseif sel.golden then Color3.fromRGB(214, 140, 0) else C.ink,
+		MaxSize = 28,
+		Parent = detail,
+	})
 	rarityTag(detail, def.rarity, UDim2.new(0.5, -55, 0, 168), UDim2.fromOffset(110, 24))
 	Theme.text({ Size = UDim2.new(1, -20, 0, 50), Position = UDim2.fromOffset(10, 196), Text = bonusText(Stats.petBonusesOf(sel)), TextColor3 = Color3.fromRGB(50, 140, 70), Font = Theme.FONT_BODY, MaxSize = 18, Parent = detail })
 	-- level + xp bar: creatures level up while they follow you (mining) or dig on expeditions
@@ -251,10 +266,10 @@ builders.Pets = function(root, data, args)
 	local fill = new("Frame", { Size = UDim2.fromScale(maxed and 1 or math.clamp(into / math.max(need, 1), 0.04, 1), 1), BackgroundColor3 = maxed and Color3.fromRGB(240, 90, 160) or Color3.fromRGB(90, 190, 255), Parent = xpBar })
 	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = fill })
 	local eq = table.find(data.equipped, uid) ~= nil
-	if not sel.golden then
+	if not sel.golden and not sel.shiny then
 		local same = 0
 		for _, pet in data.pets do
-			if pet.id == sel.id and not pet.golden then
+			if pet.id == sel.id and not pet.golden and not pet.shiny then
 				same += 1
 			end
 		end
@@ -275,8 +290,9 @@ builders.Pets = function(root, data, args)
 	Theme.button({ Size = UDim2.new(0.5, -14, 0, 42), Position = UDim2.new(0, 10, 1, -50), Color = eq and C.orange or C.green, Text = eq and "Unequip" or "Equip", TextSize = 20, Parent = detail }, function()
 		State.call("PetAction", eq and "unequip" or "equip", uid)
 	end)
+	local releaseValue = Creatures.RELEASE_VALUE[def.rarity] * (if sel.shiny then Economy.Shiny.RELEASE_MULT else 1)
 	local releaseBtn: TextButton
-	releaseBtn = Theme.button({ Size = UDim2.new(0.5, -14, 0, 42), Position = UDim2.new(0.5, 4, 1, -50), Color = C.red, Text = `Release +{Creatures.RELEASE_VALUE[def.rarity]}`, TextSize = 16, Parent = detail }, function()
+	releaseBtn = Theme.button({ Size = UDim2.new(0.5, -14, 0, 42), Position = UDim2.new(0.5, 4, 1, -50), Color = C.red, Text = `Release +{releaseValue}`, TextSize = 16, Parent = detail }, function()
 		if releaseBtn:GetAttribute("Armed") then
 			State.call("PetAction", "release", uid)
 		else
@@ -285,7 +301,7 @@ builders.Pets = function(root, data, args)
 			task.delay(2, function()
 				if releaseBtn.Parent then
 					releaseBtn:SetAttribute("Armed", nil)
-					Theme.setButton(releaseBtn, `Release +{Creatures.RELEASE_VALUE[def.rarity]}`)
+					Theme.setButton(releaseBtn, `Release +{releaseValue}`)
 				end
 			end)
 		end
@@ -297,15 +313,15 @@ end
 local function eggCard(parent: Instance, eggId: string, data: any, order: number, stored: number?)
 	local egg = Creatures.Eggs[eggId]
 	local card = Theme.panel({ Size = UDim2.new(1, -12, 0, 150), Color = C.panel, Radius = 14, StrokeWidth = 3, LayoutOrder = order, Parent = parent })
-	-- 3D egg
-	local m = Instance.new("Model")
-	local e = new("Part", { Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2.5, 2), Color = egg.color, Anchored = true, Parent = m })
-	for i = -1, 1 do
-		new("Part", { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 2.03 - math.abs(i) * 0.45, 2.03 - math.abs(i) * 0.45), CFrame = CFrame.new(0, i * 0.55, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = egg.accent, Material = Enum.Material.Neon, Anchored = true, Parent = m })
-	end
-	local _ = e
-	Theme.viewport(m, UDim2.fromOffset(110, 130), card, 200, 1.6).Position = UDim2.fromOffset(8, 10)
+	Theme.viewport(Theme.eggModel(eggId), UDim2.fromOffset(110, 130), card, 200, 2).Position = UDim2.fromOffset(8, 10)
 	Theme.text({ Size = UDim2.fromOffset(220, 30), Position = UDim2.fromOffset(120, 8), Text = egg.name, TextColor3 = C.ink, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 26, Parent = card })
+	-- shiny odds pill (rift eggs from dives roll shinies far more often)
+	local rift = eggId == "Rift" or eggId == "RareRift"
+	local pill = new("Frame", { Size = UDim2.fromOffset(118, 26), Position = UDim2.new(1, -300, 0, 10), BackgroundColor3 = rift and Color3.fromRGB(60, 190, 230) or Color3.fromRGB(150, 205, 225), Parent = card })
+	Theme.corner(13).Parent = pill
+	Theme.stroke(2).Parent = pill
+	Theme.icon("star", UDim2.fromOffset(22, 22), pill, { Position = UDim2.fromOffset(3, 2) })
+	Theme.text({ Size = UDim2.new(1, -30, 1, -4), Position = UDim2.fromOffset(26, 2), Text = `Shiny {rift and Economy.Shiny.RIFT_CHANCE or Economy.Shiny.CHANCE}%`, Stroke = 1.5, MaxSize = 16, Parent = pill })
 	-- odds row
 	local odds = new("Frame", { Size = UDim2.new(1, -300, 0, 92), Position = UDim2.fromOffset(120, 42), BackgroundTransparency = 1, Parent = card })
 	Theme.list(Enum.FillDirection.Horizontal, 4).Parent = odds

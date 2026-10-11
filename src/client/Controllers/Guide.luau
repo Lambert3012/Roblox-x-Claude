@@ -86,7 +86,7 @@ local function questTarget(stat: string, data: any, here: Vector3, myZone: strin
 		return nearest("SellPortal", here, function(m)
 			return zoneOf((m :: BasePart).Position) == myZone
 		end)
-	elseif stat == "eggsOpened" or stat == "discovered" or stat == "crystalEggs" then
+	elseif stat == "eggsOpened" or stat == "discovered" or stat == "crystalEggs" or stat == "shinies" then
 		local stored = 0
 		for _, n in data.eggs do
 			stored += n

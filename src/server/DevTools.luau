@@ -173,6 +173,12 @@ return function(DevCommands: any)
 		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res))
 	end)
 
+	-- the next hatch of the player is shiny
+	DevCommands.register("shiny", function(name: string?)
+		PetService.forceShiny[who(name)] = true
+		return "next hatch is shiny"
+	end)
+
 	DevCommands.register("pet", function(action: string, uid: string?, name: string?)
 		local ok, res = PetService.action(who(name), action, uid)
 		return tostring(ok) .. " " .. tostring(res)

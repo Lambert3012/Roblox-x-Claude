@@ -441,7 +441,7 @@ local function buildDisplays(parent: Instance, plot: number, data: any)
 				else
 					part(m, { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 5, 5), CFrame = cf * CFrame.new(0, 1.7, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = Creatures.RARITY_COLOR[def.rarity], Material = Enum.Material.Neon, CanCollide = false })
 				end
-				local model = CreatureVisual.build(pet.id, 1.25)
+				local model = CreatureVisual.build(Stats.visualId(pet), 1.25)
 				-- creatures face -Z, like the plot frame, so they look towards the island center
 				model:PivotTo(cf * CFrame.new(0, (ped and 2.25 or 1.9) + (model:GetAttribute("Floating") and 0.6 or 0), 0))
 				model.Parent = m

@@ -3,6 +3,7 @@
 -- before the client sees anything; the client only animates the result it receives.
 
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
@@ -21,12 +22,16 @@ local STATION_RANGE = 18
 local INCUBATOR_RANGE = 20
 
 local rng = Random.new()
+-- Studio dev hook: the next hatch of that player is shiny
+local forceShiny: { [Player]: boolean } = {}
+PetService.forceShiny = forceShiny
 local stations: { [string]: { Vector3 } } = {}
 local incubatorPos: (Player) -> Vector3? = function(_: Player)
 	return nil
 end
 
 local EGG_XP = { Starter = 10, Meadow = 10, Crystal = 40, Void = 150, Rift = 60, RareRift = 120 }
+local RIFT_EGGS = { Rift = true, RareRift = true }
 
 local function newPet(data: any, id: string): string
 	data.petSeq += 1
@@ -44,12 +49,30 @@ local function hatch(player: Player, data: any, eggId: string, count: number): {
 		local isNew = not data.discovered[id]
 		data.discovered[id] = true
 		local uid = newPet(data, id)
+		local shiny = rng:NextNumber(0, 100) < (if RIFT_EGGS[eggId] then Economy.Shiny.RIFT_CHANCE else Economy.Shiny.CHANCE)
+		if forceShiny[player] then
+			shiny = true
+			forceShiny[player] = nil
+		end
+		if shiny then
+			data.pets[uid].shiny = true
+			data.shinyDex[id] = true
+			Progress.bump(data, "shinies", 1)
+			Progress.addXp(data, 100)
+			-- the whole server hears about it
+			local def = Creatures.ById[id]
+			for _, other in Players:GetPlayers() do
+				if other ~= player then
+					PlayerData.toast(other, `{player.DisplayName} hatched a SHINY {def.name}!`, "pink")
+				end
+			end
+		end
 		Progress.bump(data, "eggsOpened", 1)
 		if eggId == "Crystal" then
 			Progress.bump(data, "crystalEggs", 1)
 		end
 		Progress.addXp(data, EGG_XP[eggId] or 10)
-		table.insert(results, { uid = uid, id = id, new = isNew })
+		table.insert(results, { uid = uid, id = id, new = isNew, shiny = shiny or nil })
 	end
 	PlayerData.fx(player, "Hatch", { egg = eggId, results = results, quick = (data.buildings.Incubator or 1) >= 2 })
 	return results
@@ -189,7 +212,7 @@ local function syncAttributes(player: Player, data: any)
 	for _, uid in data.equipped do
 		local pet = data.pets[uid]
 		if pet then
-			table.insert(ids, pet.golden and (pet.id .. "*") or pet.id)
+			table.insert(ids, Stats.visualId(pet))
 		end
 	end
 	player:SetAttribute("Pets", table.concat(ids, ","))
@@ -235,6 +258,9 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 			if not sel or sel.golden then
 				return false, "Pick a normal creature to fuse"
 			end
+			if sel.shiny then
+				return false, "Shiny creatures can't be fused"
+			end
 			-- creatures away on an expedition can't be fused
 			local away = {}
 			for _, e in data.expeditions do
@@ -255,6 +281,7 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 					and not away[id]
 					and pet.id == sel.id
 					and not pet.golden
+					and not pet.shiny
 					and not table.find(data.displays, id)
 					and #same < Economy.FUSE_COUNT
 				then
@@ -320,8 +347,9 @@ function PetService.action(player: Player, action: any, uid: any): (boolean, str
 				return false, "Remove it from your display first"
 			end
 			local def = Creatures.ById[data.pets[uid].id]
+			local value = Creatures.RELEASE_VALUE[def.rarity] * (if data.pets[uid].shiny then Economy.Shiny.RELEASE_MULT else 1)
 			data.pets[uid] = nil
-			Progress.addCoins(data, Creatures.RELEASE_VALUE[def.rarity])
+			Progress.addCoins(data, value)
 			return true, "ok"
 		end
 		return false, "Invalid"

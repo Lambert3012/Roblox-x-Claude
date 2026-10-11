@@ -22,34 +22,6 @@ local queue: { any } = {}
 local busy = false
 local overlay: Frame
 
-local function eggModel(eggId: string): Model
-	local egg = Creatures.Eggs[eggId]
-	-- smooth Blender egg (copied to ReplicatedStorage by LoadKits), painted in this egg's colors
-	local mesh = ReplicatedStorage:FindFirstChild("EggMesh")
-	if mesh then
-		local em = mesh:Clone() :: Model
-		for _, d in em:GetDescendants() do
-			if d:IsA("BasePart") then
-				d.Anchored = true
-				if d:GetAttribute("Tag") == "Accent" then
-					d.Color = egg.color
-					d.Material = Enum.Material.SmoothPlastic
-				elseif d:GetAttribute("Tag") == "Crystal" then
-					d.Color = egg.accent
-				end
-			end
-		end
-		return em
-	end
-	local m = Instance.new("Model")
-	local e = new("Part", { Name = "Shell", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2.5, 2), Color = egg.color, Anchored = true, Parent = m })
-	m.PrimaryPart = e
-	for i = -1, 1 do
-		new("Part", { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 2.03 - math.abs(i) * 0.45, 2.03 - math.abs(i) * 0.45), CFrame = CFrame.new(0, i * 0.55, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = egg.accent, Material = Enum.Material.Neon, Anchored = true, Parent = m })
-	end
-	return m
-end
-
 local function waitTap(timeout: number)
 	local done = false
 	local conn = UserInputService.InputBegan:Connect(function(input)
@@ -79,7 +51,7 @@ local function play(p: any)
 		local holder = new("Frame", { Size = UDim2.fromOffset(width, width + 110), Position = UDim2.new(0.5, x, 0.5, 0), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Parent = overlay })
 		local glow = new("Frame", { Size = UDim2.fromScale(0.9, 0.9 * width / (width + 110)), Position = UDim2.fromScale(0.5, 0.36), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, Parent = holder })
 		new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = glow })
-		local vf = Theme.viewport(eggModel(p.egg), UDim2.fromOffset(width, width), holder, 180, 1.5)
+		local vf = Theme.viewport(Theme.eggModel(p.egg), UDim2.fromOffset(width, width), holder, 180, 1.5)
 		vf.Position = UDim2.fromOffset(0, 0)
 		table.insert(slots, { holder = holder, vf = vf, glow = glow, r = r })
 	end
@@ -99,7 +71,8 @@ local function play(p: any)
 	-- flash + reveal
 	for _, s in slots do
 		local def = Creatures.ById[s.r.id]
-		local col = Creatures.RARITY_COLOR[def.rarity]
+		local shiny = s.r.shiny == true
+		local col = if shiny then Theme.SHINY else Creatures.RARITY_COLOR[def.rarity]
 		s.glow.BackgroundColor3 = col
 		s.glow.BackgroundTransparency = 0
 		Theme.tween(s.glow, 0.6 / speed, { BackgroundTransparency = 0.55 })
@@ -112,8 +85,21 @@ local function play(p: any)
 				RunService.RenderStepped:Wait()
 			end
 		end)
-		local portrait = Theme.creatureIcon(s.r.id, UDim2.fromOffset(width, width), s.holder)
+		local portrait = Theme.petIcon(s.r.id, shiny, UDim2.fromOffset(width, width), s.holder, true)
 		portrait.ZIndex = 3
+		local wm = portrait:FindFirstChildOfClass("WorldModel")
+		local model = wm and wm:FindFirstChildOfClass("Model")
+		if model then
+			-- shiny: slow turntable so you see the new colors from every side
+			local base = model:GetPivot()
+			task.spawn(function()
+				local t0 = os.clock()
+				while model.Parent and portrait.Parent do
+					model:PivotTo(base * CFrame.Angles(0, math.sin((os.clock() - t0) * 1.3) * 0.9, 0))
+					RunService.RenderStepped:Wait()
+				end
+			end)
+		end
 		local scale = new("UIScale", { Scale = 0.1, Parent = portrait })
 		portrait.Rotation = -25
 		Theme.tween(scale, 0.5 / speed, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -125,7 +111,22 @@ local function play(p: any)
 				RunService.RenderStepped:Wait()
 			end
 		end)
-		Theme.text({ Size = UDim2.new(1, 0, 0, 44), Position = UDim2.new(0, 0, 0, width - 6), Text = def.name, Stroke = 3, MaxSize = 40, Parent = s.holder })
+		Theme.text({ Size = UDim2.new(1, 0, 0, 44), Position = UDim2.new(0, 0, 0, width - 6), Text = (if shiny then "Shiny " else "") .. def.name, TextColor3 = if shiny then Color3.fromRGB(170, 240, 255) else C.white, Stroke = 3, MaxSize = 40, Parent = s.holder })
+		if shiny then
+			-- big stamp + a second burst of rays the other way round
+			local st = Theme.text({ Size = UDim2.fromOffset(220, 60), Position = UDim2.new(0, 10, 0, 6), Text = "SHINY!", TextColor3 = Color3.fromRGB(150, 240, 255), Rotation = -12, Stroke = 4, MaxSize = 54, ZIndex = 5, Parent = s.holder })
+			local sts = new("UIScale", { Scale = 0, Parent = st })
+			task.delay(0.35 / speed, function()
+				Theme.tween(sts, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+			end)
+			local rays2 = new("ImageLabel", { Size = UDim2.fromOffset(width * 1.7, width * 1.7), Position = UDim2.fromOffset(width * 0.5, width * 0.45), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Image = "rbxasset://textures/particles/sparkles_main.dds", ImageColor3 = Color3.fromRGB(255, 170, 240), ImageTransparency = 0.35, Parent = s.holder })
+			task.spawn(function()
+				while rays2.Parent do
+					rays2.Rotation -= 0.9
+					RunService.RenderStepped:Wait()
+				end
+			end)
+		end
 		local tag = new("Frame", { Size = UDim2.fromOffset(150, 30), Position = UDim2.new(0.5, -75, 0, width + 40), BackgroundColor3 = col, Parent = s.holder })
 		Theme.corner(10).Parent = tag
 		Theme.stroke(3).Parent = tag
@@ -147,10 +148,15 @@ local function play(p: any)
 	end
 	Sound.play("Reveal")
 	local best = 1
+	local anyShiny = false
 	for _, s in slots do
 		best = math.max(best, Creatures.RARITY_RANK[Creatures.ById[s.r.id].rarity])
+		anyShiny = anyShiny or s.r.shiny == true
 	end
-	if best >= 4 then
+	if anyShiny then
+		Sound.play("LevelUp")
+		Hud.toast("SHINY! A rare recolor - stronger and worth 3x!", "pink")
+	elseif best >= 4 then
 		Hud.toast("WOW! A rare creature!", "gold")
 	end
 	local hint = Theme.text({ Size = UDim2.fromOffset(400, 30), Position = UDim2.new(0.5, 0, 1, -40), AnchorPoint = Vector2.new(0.5, 1), Text = "Tap to continue", Stroke = 2, MaxSize = 24, Parent = overlay })

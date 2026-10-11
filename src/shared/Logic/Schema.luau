@@ -24,6 +24,7 @@ function Schema.default(): any
 		equipped = {},
 		eggs = { Starter = 1 },
 		discovered = {},
+		shinyDex = {},
 		buildings = { Incubator = 1, Extractor = 0, Beacon = 0 },
 		extractorStored = 0,
 		displays = { false, false, false, false, false, false },
@@ -97,7 +98,7 @@ function Schema.migrate(raw: any): any
 	for uid, pet in map(raw.pets) do
 		if typeof(uid) == "string" and typeof(pet) == "table" and Creatures.ById[pet.id] and count < Economy.PET_INVENTORY_CAP then
 			local xp = math.floor(num(pet.xp, 0, 0, 1e7))
-			d.pets[uid] = { id = pet.id, golden = pet.golden == true or nil, xp = if xp > 0 then xp else nil }
+			d.pets[uid] = { id = pet.id, golden = pet.golden == true or nil, shiny = pet.shiny == true or nil, xp = if xp > 0 then xp else nil }
 			count += 1
 			local n = tonumber(string.match(uid, "%d+"))
 			if n and n > seq then
@@ -143,6 +144,11 @@ function Schema.migrate(raw: any): any
 	for id, v in map(raw.discovered) do
 		if Creatures.ById[id] and v == true then
 			d.discovered[id] = true
+		end
+	end
+	for id, v in map(raw.shinyDex) do
+		if Creatures.ById[id] and v == true then
+			d.shinyDex[id] = true
 		end
 	end
 

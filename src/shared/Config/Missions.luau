@@ -26,6 +26,7 @@ local Missions: { Mission } = {
 	{ id = "m12", text = "Mine 500 crystals", stat = "mined", target = 500, coins = 3000, xp = 400 },
 	{ id = "m13", text = "Hatch a Crystal Egg", stat = "crystalEggs", target = 1, coins = 2500, xp = 400 },
 	{ id = "m14", text = "Deliver 5 Rift Eggs", stat = "deliveries", target = 5, coins = 8000, xp = 900 },
+	{ id = "ms1", text = "Hatch a SHINY creature", stat = "shinies", target = 1, coins = 10000, xp = 1000 },
 	{ id = "m15", text = "Discover 10 different creatures", stat = "discovered", target = 10, coins = 15000, xp = 1500 },
 	{ id = "m16", text = "Unlock the Void Summit", stat = "zones", target = 3, coins = 30000, xp = 2500 },
 	{ id = "md4", text = "Rift Dive: extract from Floor 10", stat = "diveBest", target = 10, coins = 60000, xp = 4000 },

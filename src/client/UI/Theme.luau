@@ -357,9 +357,72 @@ function Theme.creatureIcon(id: string, size: UDim2, parent: Instance?, silhouet
 	return img
 end
 
+-- Shiny look for a painted portrait: a slow cyan-white-pink shimmer across it plus a sparkle badge.
+Theme.SHINY = Color3.fromRGB(110, 230, 255)
+function Theme.shiny(img: ImageLabel, badge: boolean?)
+	local g = new("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(140, 235, 255)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 165, 240)),
+		}),
+		Rotation = 35,
+		Offset = Vector2.new(-0.45, 0),
+		Parent = img,
+	})
+	TweenService:Create(g, TweenInfo.new(1.8, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Offset = Vector2.new(0.45, 0) }):Play()
+	if badge ~= false then
+		Theme.icon("star", UDim2.fromScale(0.3, 0.3), img, { Name = "ShinyBadge", Position = UDim2.fromScale(0.02, 0.02), ImageColor3 = Theme.SHINY, ZIndex = img.ZIndex + 1 })
+	end
+end
+
+-- Egg model for viewports: the smooth Blender egg painted in this egg's colors (part fallback).
+function Theme.eggModel(eggId: string): Model
+	local egg = (require(ReplicatedStorage.Shared.Config.Creatures) :: any).Eggs[eggId]
+	local mesh = ReplicatedStorage:FindFirstChild("EggMesh")
+	if mesh then
+		local em = mesh:Clone() :: Model
+		for _, d in em:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+				if d:GetAttribute("Tag") == "Accent" then
+					d.Color = egg.color
+					d.Material = Enum.Material.SmoothPlastic
+				elseif d:GetAttribute("Tag") == "Crystal" then
+					d.Color = egg.accent
+				end
+			end
+		end
+		return em
+	end
+	local m = Instance.new("Model")
+	local e = new("Part", { Name = "Shell", Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2.5, 2), Color = egg.color, Anchored = true, Parent = m })
+	m.PrimaryPart = e
+	for i = -1, 1 do
+		new("Part", { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, 2.03 - math.abs(i) * 0.45, 2.03 - math.abs(i) * 0.45), CFrame = CFrame.new(0, i * 0.55, 0) * CFrame.Angles(0, 0, math.pi / 2), Color = egg.accent, Material = Enum.Material.Neon, Anchored = true, Parent = m })
+	end
+	return m
+end
+
 -- 3D model of a creature in a viewport (still used where the turntable matters).
 function Theme.creatureModel(id: string, size: UDim2, parent: Instance?): ViewportFrame
 	return Theme.viewport(CreatureVisual.build(id, 1), size, parent, 160)
+end
+
+-- Picture of an owned creature: the painted portrait, or for a shiny the real recolored 3D model
+-- (a painted portrait can't show the new colors) with a sparkle badge.
+function Theme.petIcon(id: string, shiny: boolean?, size: UDim2, parent: Instance?, noBadge: boolean?): GuiObject
+	if not shiny then
+		return Theme.creatureIcon(id, size, parent)
+	end
+	local vf = Theme.viewport(CreatureVisual.build(id .. "~", 1), size, parent, 200, 1.85)
+	vf.Name = "Portrait"
+	vf.Ambient = Color3.fromRGB(215, 225, 240)
+	if noBadge then
+		return vf
+	end
+	Theme.icon("star", UDim2.fromScale(0.3, 0.3), vf, { Name = "ShinyBadge", Position = UDim2.fromScale(0.02, 0.02), ImageColor3 = Theme.SHINY, ZIndex = vf.ZIndex + 1 })
+	return vf
 end
 
 function Theme.fmt(n: number): string

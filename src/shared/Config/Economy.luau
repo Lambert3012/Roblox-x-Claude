@@ -172,6 +172,14 @@ for _, p in Economy.Pickaxes do
 end
 Economy.FUSE_COUNT = 5
 Economy.GOLDEN_MULT = 2.5
+-- Shiny: a rare recolor rolled on every hatch (percent). Rift eggs (dives, rift cargo) roll it far more
+-- often - one more reason to dive. Shinies are stronger, sell for more and can't be fused.
+Economy.Shiny = {
+	CHANCE = 2,
+	RIFT_CHANCE = 7,
+	MULT = 1.5,
+	RELEASE_MULT = 3,
+}
 
 -- Creature levels: equipped creatures earn XP from every crystal you break (more in later zones) and
 -- from expeditions. Each level adds PER_LEVEL to all of the creature's bonuses (Lv 25 = +96%).

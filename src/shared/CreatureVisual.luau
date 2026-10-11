@@ -477,8 +477,52 @@ local function goldify(m: Model)
 	m:SetAttribute("Golden", true)
 end
 
--- `id` may end with "*" for a golden creature.
+-- Shiny: every color except the eyes is rotated around the color wheel and saturated a bit, plus a
+-- cool star sparkle - same creature, clearly a rare variant.
+CreatureVisual.SHINY_HUE = 0.42
+local KEEP_COLOR = { EyeW = true, Pupil = true, Shine = true }
+local function shinify(m: Model)
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 1 and not KEEP_COLOR[d:GetAttribute("Tag") or ""] then
+			local h, s, v = d.Color:ToHSV()
+			if s < 0.22 then
+				-- grey / white parts have no hue to rotate: they turn icy blue instead
+				d.Color = Color3.fromHSV(0.55, 0.32 + s, math.max(v, 0.35))
+			else
+				d.Color = Color3.fromHSV((h + CreatureVisual.SHINY_HUE) % 1, math.min(1, s * 1.15 + 0.08), v)
+			end
+		end
+	end
+	local root = m.PrimaryPart
+	if root then
+		local pe = Instance.new("ParticleEmitter")
+		pe.Name = "ShinySparkle"
+		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = ColorSequence.new(Color3.fromRGB(150, 245, 255), Color3.fromRGB(255, 170, 245))
+		pe.LightEmission = 1
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) })
+		pe.Lifetime = NumberRange.new(0.5, 1)
+		pe.Rate = 10
+		pe.Speed = NumberRange.new(0.2, 0.8)
+		pe.SpreadAngle = Vector2.new(180, 180)
+		pe.Shape = Enum.ParticleEmitterShape.Sphere
+		pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+		local att = Instance.new("Attachment")
+		local _, size = m:GetBoundingBox()
+		att.Position = Vector3.new(0, size.Y * 0.5, 0)
+		pe.Parent = att
+		att.Parent = root
+	end
+	m:SetAttribute("Shiny", true)
+end
+
+-- `id` may end with "*" (golden) and/or "~" (shiny).
 function CreatureVisual.build(id: string, scale: number?): Model
+	if string.sub(id, -1) == "~" then
+		local m = CreatureVisual.build(string.sub(id, 1, -2), scale)
+		shinify(m)
+		return m
+	end
 	if string.sub(id, -1) == "*" then
 		local m = CreatureVisual.build(string.sub(id, 1, -2), scale)
 		goldify(m)
