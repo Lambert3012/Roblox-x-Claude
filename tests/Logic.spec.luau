@@ -208,6 +208,15 @@ return function(t: any)
 		t.eq((Dive.eggDrop(1)), nil)
 		t.eq((Dive.eggDrop(3)), "Rift")
 		t.eq((Dive.eggDrop(6)), "RareRift")
+		-- floor modifiers: unique ids, every one gives something back for its risk
+		local seenMods = {}
+		for _, m in Dive.MODS do
+			t.ok(not seenMods[m.id], "dup mod " .. m.id)
+			seenMods[m.id] = true
+			t.ok(Dive.ModById[m.id] == m)
+			t.ok((m.value or 1) > 1 or (m.luck or 1) > 1 or (m.mobValue or 1) > 1, m.id .. " has an upside")
+		end
+		t.ok(Dive.mobCounts(6, 1.7).Mite > Dive.mobCounts(6).Mite, "swarm adds monsters")
 		t.eq(Dive.healCount(5), 4, "boss arenas get a bloom between every pillar pair")
 		t.ok(Dive.healCount(1) >= 2 and Dive.healCount(40) <= 4, "heal count range")
 		t.ok(Dive.HEAL_FRACTION > 0 and Dive.HEAL_FRACTION < 1)

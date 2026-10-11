@@ -583,7 +583,7 @@ end)
 CrystalService.MOB_GROUP = "DiveMob"
 
 -- Spawns a one-shot crystal for a dive run. onBreak(c) receives the crystal with c.contrib filled.
-function CrystalService.addDive(run: number, kind: string, zone: string, pos: Vector3, hp: number, parent: Instance, onBreak: (any) -> ()): number
+function CrystalService.addDive(run: number, kind: string, zone: string, pos: Vector3, hp: number, parent: Instance, onBreak: (any) -> (), luckMul: number?): number
 	nextDiveId += 1
 	local c: Crystal = {
 		id = nextDiveId,
@@ -601,9 +601,10 @@ function CrystalService.addDive(run: number, kind: string, zone: string, pos: Ve
 		onBreak = onBreak,
 	}
 	local roll = rng:NextNumber()
-	if roll < LUCKY.Rainbow.chance * 1.5 then
+	local luck = 1.5 * (luckMul or 1)
+	if roll < LUCKY.Rainbow.chance * luck then
 		c.lucky = "Rainbow"
-	elseif roll < (LUCKY.Rainbow.chance + LUCKY.Golden.chance) * 1.5 then
+	elseif roll < (LUCKY.Rainbow.chance + LUCKY.Golden.chance) * luck then
 		c.lucky = "Golden"
 	end
 	if c.lucky then

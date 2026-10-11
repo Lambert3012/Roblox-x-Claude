@@ -42,6 +42,8 @@ type Run = {
 	lastHit: { [Player]: string }, -- what hurt each diver last (death message)
 	heals: { { pos: Vector3, model: Model? } },
 	folder: Folder, -- everything this run builds lives in here
+	chest: { pos: Vector3, model: Model, open: boolean }?, -- treasure vault chest (behind a crystal seal)
+	mod: Dive.Mod?, -- this floor's modifier
 }
 
 local runs: { [number]: Run } = {}
@@ -81,7 +83,7 @@ end
 
 local function setAttrs(player: Player, run: Run?)
 	if not run then
-		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP" } do
+		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP", "DiveMod" } do
 			player:SetAttribute(a, nil)
 		end
 		return
@@ -102,6 +104,7 @@ local function setAttrs(player: Player, run: Run?)
 		n += 1
 	end
 	player:SetAttribute("DiveParty", n)
+	player:SetAttribute("DiveMod", run.mod and run.mod.id or nil)
 	local boss = run.boss
 	player:SetAttribute("DiveBoss", boss and boss.alive and Dive.boss(run.floor).name or nil)
 	player:SetAttribute("DiveBossHP", boss and boss.alive and math.clamp(boss.hp / boss.maxHp, 0, 1) or nil)
@@ -237,7 +240,7 @@ local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any, val
 		end
 		local h = run.haul[player]
 		local pets = Stats.petBonuses(data)
-		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * (valueMul or 1) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
+		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * (valueMul or 1) * (run.mod and run.mod.value or 1) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
 		h.coins += coins
 		local egg: string? = nil
 		if share >= 0.3 then
@@ -318,12 +321,13 @@ local function spawnMobs(run: Run)
 			if kind == "Boss" then
 				onBossDown(run, floor)
 			else
-				onCrystalBreak(run, floor, false, rec, kind == "Hound" and 2.2 or 1.3)
+				onCrystalBreak(run, floor, false, rec, (kind == "Hound" and 2.2 or 1.3) * (run.mod and run.mod.mobValue or 1))
 			end
 		end,
 		alive = function()
 			return run.token == token and runs[run.id] ~= nil
 		end,
+		mobMul = run.mod and run.mod.mobs,
 	}
 	run.boss = DiveMobs.spawnFloor(ctx, room.mobSpots, room.bossSpot, partyDps(run))
 	if run.boss then
@@ -432,6 +436,104 @@ local function healTick(run: Run)
 	end
 end
 
+-- Treasure vault: a crystal seal plugs a side cave; mine it open, walk to the chest, everyone wins.
+local function chestModel(pos: Vector3, parent: Instance): Model
+	local m = Instance.new("Model")
+	m.Name = "TreasureChest"
+	local wood = Color3.fromRGB(120, 76, 44)
+	local gold = Color3.fromRGB(255, 200, 70)
+	local function p(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material): BasePart
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Size = size
+		part.CFrame = cf
+		part.Color = color
+		part.Material = mat
+		part.Anchored = true
+		part.CanCollide = name == "Body"
+		part.CanQuery = false
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.Parent = m
+		return part
+	end
+	local base = CFrame.new(pos)
+	p("Body", Vector3.new(4.4, 2.6, 3), base * CFrame.new(0, 1.3, 0), wood, Enum.Material.WoodPlanks)
+	local lid = p("Lid", Vector3.new(4.5, 1.2, 3.1), base * CFrame.new(0, 3.2, 0), wood:Lerp(Color3.new(0, 0, 0), 0.1), Enum.Material.WoodPlanks)
+	lid:SetAttribute("Lid", true)
+	for _, x in { -1.9, 1.9 } do
+		p("Band", Vector3.new(0.35, 3.9, 3.2), base * CFrame.new(x, 1.95, 0), gold, Enum.Material.Metal)
+	end
+	p("Lock", Vector3.new(0.8, 0.9, 0.3), base * CFrame.new(0, 2.6, -1.6), gold, Enum.Material.Metal)
+	local glow = p("Glow", Vector3.new(3.6, 0.3, 2.4), base * CFrame.new(0, 2.65, 0), Color3.fromRGB(255, 230, 140), Enum.Material.Neon)
+	glow.Transparency = 0.3
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 210, 110)
+	light.Range = 14
+	light.Brightness = 1.5
+	light.Parent = glow
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(gold)
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new(0.4, 0)
+	pe.Lifetime = NumberRange.new(0.6, 1.2)
+	pe.Rate = 8
+	pe.Speed = NumberRange.new(1, 3)
+	pe.SpreadAngle = Vector2.new(60, 60)
+	pe.Parent = glow
+	m.PrimaryPart = m:FindFirstChild("Body") :: BasePart
+	m.Parent = parent
+	return m
+end
+
+local function spawnVault(run: Run)
+	run.chest = nil
+	local room = run.room :: DiveRoom.Room
+	local v = room.vault
+	if not v then
+		return
+	end
+	local band = Dive.band(run.floor)
+	local floor = run.floor
+	-- the seal model is built by DiveRoom; it mines like a crystal (and never moves)
+	CrystalService.addDiveMob(run.id, v.seal, band.zone, partyDps(run) * Dive.VAULT_WALL_HP, 12, function()
+		if run.floor == floor then
+			fxRun(run, "DiveVaultOpen", { pos = v.wall.Position })
+		end
+	end)
+	run.chest = { pos = v.chest, model = chestModel(v.chest, room.folder), open = false }
+end
+
+local function openChest(run: Run, opener: Player)
+	local chest = run.chest
+	if not chest or chest.open then
+		return
+	end
+	chest.open = true
+	local lid = chest.model:FindFirstChild("Lid") :: BasePart?
+	if lid then
+		lid.CFrame = lid.CFrame * CFrame.new(0, 0.6, 1.4) * CFrame.Angles(math.rad(-70), 0, 0)
+	end
+	local floor = run.floor
+	for p in run.players do
+		local data = PlayerData.get(p)
+		local h = run.haul[p]
+		if data and h then
+			local pets = Stats.petBonuses(data)
+			local coins = math.floor(Dive.chestCoins(floor) * zoneScale(data) * (1 + pets.Sell / 100))
+			h.coins += coins
+			local egg: string? = nil
+			if rng:NextNumber() < Dive.CHEST_EGG_CHANCE then
+				egg = floor >= 6 and "RareRift" or "Rift"
+				h.eggs[egg :: string] = (h.eggs[egg :: string] or 0) + 1
+			end
+			PlayerData.fx(p, "DiveChest", { coins = coins, egg = egg, by = opener.DisplayName, pos = chest.pos, total = h.coins })
+			setAttrs(p, run)
+		end
+	end
+end
+
 local function spawnCrystals(run: Run)
 	local room = run.room :: DiveRoom.Room
 	local floor = run.floor
@@ -452,7 +554,7 @@ local function spawnCrystals(run: Run)
 		local hp = dps * Dive.breakSeconds(floor, spot.big)
 		CrystalService.addDive(run.id, spot.big and "CavernBig" or "Cavern", band.zone, spot.pos, hp, folder, function(c)
 			onCrystalBreak(run, floor, spot.big, c)
-		end)
+		end, run.mod and run.mod.luck)
 	end
 end
 
@@ -464,7 +566,7 @@ local function rockLoop(run: Run, token: number)
 	while run.token == token and runs[run.id] do
 		local left = run.endsAt - now()
 		local collapsing = left <= Dive.COLLAPSE_WARNING
-		task.wait(Dive.rockInterval(floor) * (collapsing and 0.55 or 1) * rng:NextNumber(0.8, 1.2))
+		task.wait(Dive.rockInterval(floor) * (collapsing and 0.55 or 1) * (run.mod and run.mod.rocks or 1) * rng:NextNumber(0.8, 1.2))
 		if run.token ~= token or run.busy or (Dive.isBossFloor(floor) and not collapsing) then
 			continue -- boss floors: the boss brings its own rocks
 		end
@@ -531,8 +633,13 @@ local function buildFloor(run: Run)
 	DiveMobs.clear(run.id)
 	CrystalService.clearDive(run.id)
 	run.boss = nil
+	run.chest = nil
+	run.mod = nil
+	if run.floor >= 2 and not Dive.isBossFloor(run.floor) and (DiveService.forceMod or rng:NextNumber() < Dive.MOD_CHANCE) then
+		run.mod = Dive.ModById[DiveService.forceMod or ""] or Dive.MODS[rng:NextInteger(1, #Dive.MODS)]
+	end
 	local old = run.room
-	run.room = DiveRoom.build(run.origin, run.floor, rng:NextInteger(1, 1e9), run.folder)
+	run.room = DiveRoom.build(run.origin, run.floor, rng:NextInteger(1, 1e9), run.folder, DiveService.forceLayout)
 	if old then
 		-- build() already cleared the terrain; drop the old floor's parts
 		old.folder:Destroy()
@@ -540,8 +647,9 @@ local function buildFloor(run: Run)
 	spawnCrystals(run)
 	spawnMobs(run)
 	spawnHeals(run)
+	spawnVault(run)
 	run.ready = {}
-	run.endsAt = now() + Dive.floorTime(run.floor)
+	run.endsAt = now() + Dive.floorTime(run.floor) * (run.mod and run.mod.time or 1)
 	task.spawn(rockLoop, run, run.token)
 end
 
@@ -583,7 +691,7 @@ nextFloor = function(run: Run)
 		setAttrs(p, run)
 	end
 	run.busy = false
-	fxRun(run, "DiveFloor", { floor = run.floor, band = Dive.band(run.floor).name, time = Dive.floorTime(run.floor) })
+	fxRun(run, "DiveFloor", { floor = run.floor, band = Dive.band(run.floor).name, time = Dive.floorTime(run.floor), layout = run.room and run.room.layout, vault = run.room and run.room.vault ~= nil, chasm = run.room and #run.room.pits > 0, mod = run.mod and run.mod.id })
 end
 
 endRun = function(run: Run)
@@ -694,6 +802,27 @@ local function tick()
 			end
 			if root.Position.Y < run.origin.Y - 25 then
 				IslandService.teleport(p, room.spawn, "Dive")
+			elseif root.Position.Y < run.origin.Y - 4 and DiveRoom.overPit(room, root.Position) then
+				-- dropped into a chasm: it hurts, and you climb out at the nearest chamber
+				local hum = (p.Character :: Model):FindFirstChildOfClass("Humanoid")
+				local best, bestD = room.spawn.Position, math.huge
+				for _, n in room.nodes do
+					local d = (n.pos - root.Position).Magnitude
+					if d < bestD then
+						best, bestD = n.pos + Vector3.new(0, 4, 0), d
+					end
+				end
+				if hum then
+					hurt(run, p, hum.MaxHealth * Dive.FALL_DAMAGE, "fall")
+				end
+				if Guard.root(p) then
+					IslandService.teleport(p, CFrame.new(best), "Dive")
+					PlayerData.fx(p, "DiveFall", {})
+				end
+				continue
+			end
+			if run.chest and not run.chest.open and (root.Position - run.chest.pos).Magnitude < 6 then
+				openChest(run, p)
 			end
 			if (root.Position - (room.extract + Vector3.new(0, 4, 0))).Magnitude < GATE_RANGE then
 				leave(p, "extract")
@@ -796,7 +925,8 @@ function DiveService.start()
 			hum.Died:Connect(function()
 				local run = playerRun[p]
 				if run then
-					leave(p, (run.lastHit[p] or "rock") == "rock" and "crushed" or "slain")
+					local last = run.lastHit[p] or "rock"
+					leave(p, if last == "rock" then "crushed" elseif last == "fall" then "fell" else "slain")
 				end
 			end)
 		end

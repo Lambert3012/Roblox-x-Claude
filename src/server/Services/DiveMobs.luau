@@ -26,6 +26,7 @@ export type Ctx = {
 	fx: (string, any) -> (), -- to every diver of the run
 	onKill: (any, string) -> (), -- crystal record, mob type ("Boss" for the boss)
 	alive: () -> boolean, -- false once the floor/run is over
+	mobMul: number?, -- floor modifier: more monsters
 }
 
 type Mob = {
@@ -271,7 +272,8 @@ end
 local function stepMob(ctx: Ctx, mob: Mob, now: number)
 	local pos = mob.root.Position
 	mob.c.pos = pos - Vector3.new(0, mob.root.Size.Y / 2, 0)
-	if pos.Y < ctx.origin.Y - 20 then
+	if pos.Y < ctx.origin.Y - 6 then
+		-- fell into a chasm: climb back home
 		mob.model:PivotTo(CFrame.new(mob.home + Vector3.new(0, 4, 0)))
 		return
 	end
@@ -448,7 +450,7 @@ end
 function DiveMobs.spawnFloor(ctx: Ctx, spots: { Vector3 }, bossSpot: Vector3?, dps: number): any
 	DiveMobs.clear(ctx.run)
 	local i = 0
-	for kind, n in Dive.mobCounts(ctx.floor) do
+	for kind, n in Dive.mobCounts(ctx.floor, ctx.mobMul) do
 		for _ = 1, n do
 			i += 1
 			local at = spots[(i - 1) % math.max(#spots, 1) + 1]

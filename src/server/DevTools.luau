@@ -246,9 +246,9 @@ return function(DevCommands: any)
 	end)
 
 	-- Rift Dive: start (solo, skips the pad), next (force next floor), extract / deeper (walk to a gate),
-	-- timeout (floor collapses in 2s), goto <floor>, god [maxHealth],
+	-- timeout (floor collapses in 2s), goto <floor>, god [maxHealth], layout <name>, features <1|0>,
 	-- mineall (break every crystal of the floor as the player), state
-	DevCommands.register("dive", function(action: string, arg: number?)
+	DevCommands.register("dive", function(action: string, arg: any)
 		local p = who(nil)
 		local DiveService = require(Services.DiveService) :: any
 		local run = DiveService.runOf(p)
@@ -260,6 +260,17 @@ return function(DevCommands: any)
 			run.floor = arg - 1
 			DiveService.debugNext(p)
 			task.wait(2.5)
+		elseif action == "layout" then
+			-- force a layout for the next floors ("chain" / "hub" / "loop"; "" = random again)
+			DiveService.forceLayout = if typeof(arg) == "string" and arg ~= "" then arg else nil
+		elseif action == "mod" then
+			-- force a floor modifier id for the next floors ("" = random again)
+			DiveService.forceMod = if typeof(arg) == "string" and arg ~= "" then arg else nil
+		elseif action == "features" then
+			-- 1 = always chasm + vault (floor 2+), 0 = back to normal chances
+			local Dive = require(game:GetService("ReplicatedStorage").Shared.Config.Dive) :: any
+			Dive.CHASM_CHANCE = if arg == 1 then 1 else 0.4
+			Dive.VAULT_CHANCE = if arg == 1 then 1 else 0.45
 		elseif action == "god" then
 			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 			if hum then
@@ -278,18 +289,30 @@ return function(DevCommands: any)
 			task.wait(0.6)
 		elseif action == "mineall" and run then
 			local n = 0
+			local fails = {}
 			for _, c in CrystalService.debugList() do
 				if c.dive == run.id and c.alive then
 					c.contrib[p] = c.maxHp
 					c.hp = 0.001
-					IslandService.teleport(p, CFrame.new(c.pos + Vector3.new(4, 4, 0)), "Dive")
+					local hb = c.model and c.model:FindFirstChild("Hitbox") :: BasePart?
+					if c.mob and hb then
+						-- stand on the floor in front of the hitbox (vault seals sit high in a narrow neck)
+						local feet = hb.Position - Vector3.new(0, hb.Size.Y / 2 - 3, 0)
+						IslandService.teleport(p, CFrame.new(feet - hb.CFrame.LookVector * (hb.Size.Z / 2 + 2.5)), "Dive")
+					else
+						IslandService.teleport(p, CFrame.new(c.pos + Vector3.new(4, 4, 0)), "Dive")
+					end
 					task.wait(0.15)
-					CrystalService.onMine(p, c.model)
-					n += 1
-					task.wait(0.12)
+					local why = CrystalService.onMine(p, c.model)
+					if why then
+						table.insert(fails, `{c.kind}:{why}`)
+					else
+						n += 1
+					end
+					task.wait(0.45)
 				end
 			end
-			return `broke {n}`
+			return `broke {n}` .. (#fails > 0 and (" | rejected: " .. table.concat(fails, ", ")) or "")
 		end
 		run = DiveService.runOf(p)
 		local d = PlayerData.get(p)

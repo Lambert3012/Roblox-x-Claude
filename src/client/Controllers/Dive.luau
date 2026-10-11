@@ -111,7 +111,7 @@ local saved: { [Instance]: { [string]: any } }? = nil
 local LIGHT_PROPS = {
 	[Lighting] = { "Ambient", "OutdoorAmbient", "Brightness", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "ExposureCompensation" },
 }
-local function caveLighting(floor: number?)
+local function caveLighting(floor: number?, dark: boolean?)
 	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
 	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
 	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
@@ -134,10 +134,12 @@ local function caveLighting(floor: number?)
 	if floor then
 		local band = Dive.band(floor)
 		local t = 1.2
+		-- Blackout floors: nearly no ambient light, only crystals, blooms and monsters glow
+		local dim = dark and 0.85 or 0.1
 		Theme.tween(Lighting, t, {
-			Ambient = band.fog:Lerp(Color3.new(0, 0, 0), 0.1),
-			OutdoorAmbient = band.fog,
-			Brightness = 0.6,
+			Ambient = band.fog:Lerp(Color3.new(0, 0, 0), dim),
+			OutdoorAmbient = band.fog:Lerp(Color3.new(0, 0, 0), dark and 0.8 or 0),
+			Brightness = dark and 0.2 or 0.6,
 			EnvironmentDiffuseScale = 0.12,
 			EnvironmentSpecularScale = 0.5,
 			ExposureCompensation = -0.1,
@@ -162,6 +164,7 @@ local function caveLighting(floor: number?)
 end
 
 local lastFloor = 0
+local lastMod: string? = nil
 local function updateHud(dt: number)
 	local run = player:GetAttribute("DiveRun")
 	local now = workspace:GetServerTimeNow()
@@ -182,14 +185,32 @@ local function updateHud(dt: number)
 	end
 	if run then
 		local floor = player:GetAttribute("DiveFloor") or 1
-		if floor ~= lastFloor then
+		local modId = player:GetAttribute("DiveMod")
+		if floor ~= lastFloor or modId ~= lastMod then
 			lastFloor = floor
-			caveLighting(floor)
+			lastMod = modId
+			local m = Dive.ModById[modId or ""]
+			local dark = m ~= nil and m.dark == true
+			caveLighting(floor, dark)
+			if dark then
+				-- Blackout: the chamber lights die; crystals, blooms and monster eyes still glow
+				task.delay(0.5, function()
+					local dives = workspace:FindFirstChild("Dives")
+					for _, l in dives and dives:GetDescendants() or {} do
+						if l:IsA("PointLight") and l.Parent and l.Parent.Name == "Glow" then
+							l.Brightness = 0.12
+							l.Range *= 0.6
+						end
+					end
+				end)
+			end
 		end
 		local band = Dive.band(floor)
+		local mod = Dive.ModById[player:GetAttribute("DiveMod") or ""]
 		refs.floor.Text = `FLOOR {floor}`
-		refs.band.Text = string.upper(band.name)
-		local total = Dive.floorTime(floor)
+		refs.band.Text = string.upper(band.name) .. (mod and `  ·  {string.upper(mod.name)}` or "")
+		refs.band.TextColor3 = mod and mod.color or Color3.fromRGB(190, 170, 255)
+		local total = Dive.floorTime(floor) * (mod and mod.time or 1)
 		local left = math.max(0, (player:GetAttribute("DiveEnds") or now) - now)
 		refs.time.Text = fmtTime(left)
 		refs.fill.Size = UDim2.fromScale(math.clamp(left / total, 0, 1), 1)
@@ -485,6 +506,7 @@ local REASON = {
 	collapse = { "THE CAVE COLLAPSED!", "You were too slow" },
 	crushed = { "CRUSHED!", "A rock knocked you out" },
 	slain = { "KNOCKED OUT!", "The rift monsters got you" },
+	fell = { "LOST IN THE CHASM!", "Watch your step on the bridges" },
 	error = { "THE RIFT FLICKERED", "The cave could not form - try again" },
 	left = { "YOU LEFT THE DIVE", "The haul stayed behind" },
 }
@@ -515,7 +537,27 @@ function DiveCtl.start()
 	State.onFx("DiveFloor", function(p)
 		task.wait(0.25)
 		fadeOut()
-		Hud.banner(`FLOOR {p.floor}`, p.start and `{p.band}  ·  {p.time}s until it collapses` or `{p.band}  ·  crystals worth more!`, Dive.band(p.floor).light:Lerp(Color3.fromRGB(60, 30, 100), 0.45), "gem")
+		local sub = p.start and `{p.band}  ·  {p.time}s until it collapses` or `{p.band}  ·  crystals worth more!`
+		if p.layout == "hub" then
+			sub = "DEEPER hides in one of the side caves - find it!"
+		elseif p.layout == "loop" then
+			sub = "A ring of caves - two ways to DEEPER"
+		end
+		Hud.banner(`FLOOR {p.floor}`, sub, Dive.band(p.floor).light:Lerp(Color3.fromRGB(60, 30, 100), 0.45), "gem")
+		local mod = Dive.ModById[p.mod or ""]
+		if mod then
+			Hud.banner(string.upper(mod.name) .. "!", mod.desc, mod.color:Lerp(Color3.fromRGB(40, 20, 60), 0.35), "star")
+		end
+		if p.vault then
+			task.delay(2.8, function()
+				Hud.toast("A Treasure Vault is hidden on this floor!", "gold")
+			end)
+		end
+		if p.chasm then
+			task.delay(p.vault and 3.6 or 2.8, function()
+				Hud.toast("Careful - a chasm splits the cave. Use the bridges!", "info")
+			end)
+		end
 	end)
 	State.onFx("DiveGain", function(p)
 		Hud.floatText(`+{Theme.fmt(p.coins)}`, GOLD, UDim2.fromScale(0.5, 0.4))
@@ -534,6 +576,25 @@ function DiveCtl.start()
 		flashVignette(0.8)
 		shake(1.1, 0.3)
 		Sound.play("Crit")
+	end)
+	State.onFx("DiveFall", function()
+		Hud.toast("You fell into the chasm!", "bad")
+		shake(0.9, 0.3)
+	end)
+	State.onFx("DiveVaultOpen", function()
+		Hud.banner("VAULT OPEN!", "Grab the treasure chest inside!", Color3.fromRGB(230, 160, 40), "star")
+		Sound.play("Unlock")
+	end)
+	State.onFx("DiveChest", function(p)
+		Hud.floatText(`+{Theme.fmt(p.coins)}`, GOLD, UDim2.fromScale(0.5, 0.4))
+		Hud.toast((p.by == player.DisplayName and "Treasure!" or `{p.by} opened the chest!`) .. (p.egg and `  +1 {p.egg == "RareRift" and "Rare Rift Egg" or "Rift Egg"}` or ""), "gold")
+		Hud.flyCoins(10)
+		Sound.play("Deliver")
+		local burst = new("Part", { Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3), CFrame = CFrame.new(p.pos + Vector3.new(0, 3, 0)), Color = GOLD, Material = Enum.Material.Neon, Transparency = 0.2, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+		Theme.tween(burst, 0.5, { Size = Vector3.new(14, 14, 14), Transparency = 1 })
+		task.delay(0.55, function()
+			burst:Destroy()
+		end)
 	end)
 	State.onFx("DiveHeal", function(p)
 		Hud.floatText(`+{p.amount} HP`, Color3.fromRGB(130, 255, 170), UDim2.fromScale(0.5, 0.46))

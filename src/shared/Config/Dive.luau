@@ -70,14 +70,15 @@ Dive.MOBS = {
 	Spitter = { body = "Eclipsar", height = 4.2, speed = 0, hp = 2, kind = "ranged", from = 3 },
 } :: { [string]: MobDef }
 Dive.MOB_AGGRO = 42 -- studs; monsters notice divers closer than this
-function Dive.mobCounts(floor: number): { [string]: number }
+function Dive.mobCounts(floor: number, mul: number?): { [string]: number }
 	if Dive.isBossFloor(floor) then
 		return {}
 	end
+	local m = mul or 1
 	return {
-		Mite = math.min(2 + floor // 2, 6),
-		Hound = floor >= 4 and math.min((floor - 2) // 2, 3) or 0,
-		Spitter = floor >= 3 and math.min(1 + (floor - 3) // 3, 3) or 0,
+		Mite = math.floor(math.min(2 + floor // 2, 6) * m + 0.5),
+		Hound = floor >= 4 and math.floor(math.min((floor - 2) // 2, 3) * m + 0.5) or 0,
+		Spitter = floor >= 3 and math.floor(math.min(1 + (floor - 3) // 3, 3) * m + 0.5) or 0,
 	}
 end
 function Dive.mobDamage(floor: number): number
@@ -115,12 +116,37 @@ function Dive.healCount(floor: number): number
 	return if Dive.isBossFloor(floor) then 4 else math.min(2 + floor // 4, 4)
 end
 
+-- Floor modifiers: from floor 2, non-boss floors may roll one. Every modifier trades risk for reward.
+export type Mod = { id: string, name: string, desc: string, luck: number?, mobs: number?, mobValue: number?, rocks: number?, value: number?, time: number?, dark: boolean?, color: Color3 }
+Dive.MOD_CHANCE = 0.45
+Dive.MODS = {
+	{ id = "GoldenVein", name = "Golden Vein", desc = "Lucky crystals everywhere!", luck = 4, color = Color3.fromRGB(255, 200, 60) },
+	{ id = "Swarm", name = "Monster Swarm", desc = "More monsters - and they drop more loot", mobs = 1.7, mobValue = 1.6, color = Color3.fromRGB(255, 80, 100) },
+	{ id = "Quake", name = "Quake", desc = "Rocks fall nonstop - crystals pay +40%", rocks = 0.5, value = 1.4, color = Color3.fromRGB(230, 150, 90) },
+	{ id = "RichSeam", name = "Rich Seam", desc = "Crystals pay +60% - but less time!", value = 1.6, time = 0.75, color = Color3.fromRGB(120, 230, 255) },
+	{ id = "Blackout", name = "Blackout", desc = "Pitch dark - crystals pay +35%", value = 1.35, dark = true, color = Color3.fromRGB(170, 140, 255) },
+} :: { Mod }
+Dive.ModById = {} :: { [string]: Mod }
+for _, m in Dive.MODS do
+	Dive.ModById[m.id] = m
+end
+
+-- Room features
+Dive.CHASM_CHANCE = 0.4 -- a trench with narrow bridges across one tunnel (floor 2+)
+Dive.FALL_DAMAGE = 0.25 -- of max health when you drop into a chasm
+Dive.VAULT_CHANCE = 0.45 -- a side cave sealed by a crystal wall, with a treasure chest (floor 2+)
+Dive.VAULT_WALL_HP = 7 -- seconds of the party's base dps
+function Dive.chestCoins(floor: number): number
+	return Dive.crystalValue(floor, true) * 4
+end
+Dive.CHEST_EGG_CHANCE = 0.4
+
 -- depth bands change the cave's look
-export type Band = { name: string, zone: string, rock: Enum.Material, floor: Enum.Material, light: Color3, fog: Color3 }
+export type Band = { name: string, zone: string, rock: Enum.Material, floor: Enum.Material, pit: Enum.Material, pitGlow: Color3, light: Color3, fog: Color3 }
 Dive.BANDS = {
-	{ name = "Glimmer Caves", zone = "Caverns", rock = Enum.Material.Slate, floor = Enum.Material.Rock, light = Color3.fromRGB(120, 200, 255), fog = Color3.fromRGB(30, 50, 90) },
-	{ name = "Amethyst Depths", zone = "Void", rock = Enum.Material.Basalt, floor = Enum.Material.Slate, light = Color3.fromRGB(200, 140, 255), fog = Color3.fromRGB(40, 30, 64) },
-	{ name = "Ember Core", zone = "Ember", rock = Enum.Material.Basalt, floor = Enum.Material.CrackedLava, light = Color3.fromRGB(255, 140, 70), fog = Color3.fromRGB(80, 30, 20) },
+	{ name = "Glimmer Caves", zone = "Caverns", rock = Enum.Material.Slate, floor = Enum.Material.Rock, pit = Enum.Material.Water, pitGlow = Color3.fromRGB(60, 160, 255), light = Color3.fromRGB(120, 200, 255), fog = Color3.fromRGB(30, 50, 90) },
+	{ name = "Amethyst Depths", zone = "Void", rock = Enum.Material.Basalt, floor = Enum.Material.Slate, pit = Enum.Material.Glacier, pitGlow = Color3.fromRGB(190, 110, 255), light = Color3.fromRGB(200, 140, 255), fog = Color3.fromRGB(40, 30, 64) },
+	{ name = "Ember Core", zone = "Ember", rock = Enum.Material.Basalt, floor = Enum.Material.CrackedLava, pit = Enum.Material.CrackedLava, pitGlow = Color3.fromRGB(255, 90, 30), light = Color3.fromRGB(255, 140, 70), fog = Color3.fromRGB(80, 30, 20) },
 } :: { Band }
 function Dive.band(floor: number): Band
 	return Dive.BANDS[math.clamp((floor - 1) // 3 + 1, 1, #Dive.BANDS)]
