@@ -87,6 +87,9 @@ local function buildHud()
 
 	-- relic offer: three cards to pick from
 	local offer = new("Frame", { Name = "RelicOffer", Size = UDim2.fromOffset(780, 380), Position = UDim2.fromScale(0.5, 0.56), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Visible = false, ZIndex = 20, Parent = gui })
+	-- dims the dive HUD behind the cards (on phones they overlap the hint and boss bar)
+	local dim = new("Frame", { Name = "Dim", Size = UDim2.fromScale(4, 4), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Color3.fromRGB(16, 8, 34), BackgroundTransparency = 0.4, ZIndex = 1, Parent = offer })
+	new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.2), NumberSequenceKeypoint.new(0.7, 0.2), NumberSequenceKeypoint.new(1, 1) }), Rotation = 90, Parent = dim })
 	refs.offerTitle = Theme.text({ Size = UDim2.new(1, 0, 0, 50), Text = "CHOOSE A RIFT RELIC", TextColor3 = Color3.fromRGB(240, 200, 255), Stroke = 3.5, MaxSize = 44, ZIndex = 21, Parent = offer })
 	refs.offerSub = Theme.text({ Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 50), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 20, ZIndex = 21, Parent = offer })
 	local cards = new("Frame", { Name = "Cards", Size = UDim2.new(1, 0, 0, 290), Position = UDim2.fromOffset(0, 88), BackgroundTransparency = 1, ZIndex = 21, Parent = offer })

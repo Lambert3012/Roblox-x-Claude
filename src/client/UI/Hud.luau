@@ -28,6 +28,14 @@ Hud.autoMine = false
 local autoChanged: { (boolean) -> () } = {}
 local refs: { [string]: any } = {}
 
+-- compact = phone-sized screen; layout callbacks re-place widgets when it flips
+Hud.compact = false
+local layoutFns: { (boolean) -> () } = {}
+function Hud.onLayout(fn: (boolean) -> ())
+	table.insert(layoutFns, fn)
+	task.spawn(fn, Hud.compact)
+end
+
 function Hud.onAutoMine(fn: (boolean) -> ())
 	table.insert(autoChanged, fn)
 end
@@ -246,17 +254,64 @@ function Hud.build()
 	local overlayRoot = new("Frame", { Name = "Root", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = overlayGui })
 	local overlayScale = new("UIScale", { Parent = overlayRoot })
 	Hud.overlay = overlayRoot
+	-- QA: player attribute DevViewport = "844x390" lays the HUD out as on that screen (top left corner)
+	-- and marks where the touch thumbstick and jump button sit
+	local simFrame: Frame? = nil
 	local function rescale()
 		local cam = workspace.CurrentCamera
 		local v = cam and cam.ViewportSize or Vector2.new(1280, 720)
-		local sc = math.clamp(math.min(v.X / 1650, v.Y / 980), 0.45, 1)
+		local area = screenGui.AbsoluteSize
+		local sim = player:GetAttribute("DevViewport")
+		local sx, sy
+		if typeof(sim) == "string" then
+			sx, sy = sim:match("^(%d+)x(%d+)$")
+		end
+		if simFrame then
+			simFrame:Destroy()
+			simFrame = nil
+		end
+		if sx and sy then
+			v = Vector2.new(tonumber(sx) :: number, tonumber(sy) :: number)
+			-- the HUD gui sits below the 58px Roblox top bar, like on a phone
+			area = Vector2.new(v.X, v.Y - 58)
+		end
+		-- phones in landscape: a short canvas (~620 tall) so text and buttons stay big enough to read and tap
+		local compact = area.Y < 560
+		local sc = if compact
+			then math.clamp(math.min(area.X / 1300, area.Y / 620), 0.45, 1)
+			else math.clamp(math.min(v.X / 1650, v.Y / 980), 0.45, 1)
 		uiScale.Scale = sc
-		root.Size = UDim2.fromScale(1 / sc, 1 / sc)
 		overlayScale.Scale = sc
-		overlayRoot.Size = UDim2.fromScale(1 / sc, 1 / sc)
+		if sx and sy then
+			root.Size = UDim2.fromOffset(area.X / sc, area.Y / sc)
+			overlayRoot.Size = UDim2.fromOffset(area.X / sc, area.Y / sc)
+			root.ClipsDescendants = true
+			local f = new("Frame", { Name = "DevViewport", Size = UDim2.fromOffset(area.X, area.Y), BackgroundTransparency = 1, ZIndex = 100, Parent = screenGui })
+			new("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 0, 200), Parent = f })
+			local small = math.min(v.X, v.Y) <= 500
+			local stick = small and 70 or 120
+			local jump = small and 70 or 120
+			for _, spec in { { UDim2.new(0, stick / 2 - 10, 1, -stick - 20), stick }, { UDim2.new(1, -(jump * 1.5 - 10), 1, -jump - 20), jump } } do
+				local c = new("Frame", { Size = UDim2.fromOffset(spec[2], spec[2]), Position = spec[1], BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.6, ZIndex = 101, Parent = f })
+				new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = c })
+			end
+			simFrame = f
+		else
+			root.Size = UDim2.fromScale(1 / sc, 1 / sc)
+			overlayRoot.Size = UDim2.fromScale(1 / sc, 1 / sc)
+			root.ClipsDescendants = false
+		end
+		if compact ~= Hud.compact then
+			Hud.compact = compact
+			for _, fn in layoutFns do
+				task.spawn(fn, compact)
+			end
+		end
 	end
 	rescale()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	player:GetAttributeChangedSignal("DevViewport"):Connect(rescale)
+	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(rescale)
 
 	-- painted HUD art (Figma UI kit); values are drawn on top
 	local function art(name: string, size: UDim2, pos: UDim2, anchor: Vector2?, parent: Instance?): ImageLabel
@@ -377,6 +432,13 @@ function Hud.build()
 	Theme.gradient(Color3.fromRGB(255, 225, 110), Color3.fromRGB(235, 150, 30), 90).Parent = diveBadge
 	Theme.text({ Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 3), Text = "!", Stroke = 1.8, MaxSize = 18, ZIndex = 7, Parent = diveBadge })
 	refs.diveBadge = diveBadge
+	Hud.side = side
+	Hud.onLayout(function(compact)
+		-- phones: hang the column under the zone chip so the touch jump button below stays free
+		side.AnchorPoint = if compact then Vector2.new(1, 0) else Vector2.new(1, 0.5)
+		side.Position = if compact then UDim2.new(1, -18, 0, 160) else UDim2.new(1, -18, 0.5, -4)
+		side.Size = UDim2.fromOffset(170, if compact then 290 else 218)
+	end)
 
 	-- left side: quest scroll
 	local quest = art("hud_quest", UDim2.fromOffset(190, 225), UDim2.new(0, 14, 0, 190))
@@ -404,6 +466,10 @@ function Hud.build()
 	refs.riftTitle = Theme.text({ Size = UDim2.new(1, -54, 0, 26), Position = UDim2.fromOffset(42, 8), Text = "RIFT DELIVERY", TextColor3 = Color3.fromRGB(255, 160, 230), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2, MaxSize = 22, Parent = rift })
 	refs.riftSub = Theme.text({ Size = UDim2.new(1, -28, 0, 26), Position = UDim2.fromOffset(14, 42), Text = "", TextXAlignment = Enum.TextXAlignment.Left, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 18, Parent = rift })
 	Hud.riftPanel = rift
+	Hud.onLayout(function(compact)
+		-- phones: the thumbstick owns the lower left corner, so the panel sits next to the backpack
+		rift.Position = if compact then UDim2.fromOffset(326, 96) else UDim2.new(0, 18, 0, 430)
+	end)
 	Hud.riftTitle = refs.riftTitle
 	Hud.riftSub = refs.riftSub
 

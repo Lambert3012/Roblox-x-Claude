@@ -63,6 +63,19 @@ function Rewards.start()
 	Theme.text({ Size = UDim2.new(1, -82, 0, 24), Position = UDim2.fromOffset(74, 8), Text = `FREE {string.upper(def.name)}`, TextColor3 = C.coin, TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.4, MaxSize = 20, Parent = chip })
 	local giftTime = Theme.text({ Size = UDim2.new(1, -82, 0, 26), Position = UDim2.fromOffset(74, 34), Text = "", TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.4, MaxSize = 24, Parent = chip })
 	chip.Visible = false
+	Hud.onLayout(function(compact)
+		-- phones: DAILY joins the right button column, the gift chip moves up next to the level bar
+		daily.Parent = if compact then Hud.side else holder
+		daily.LayoutOrder = if compact then 3 else 1
+		holder.AnchorPoint = Vector2.new(1, 0)
+		holder.Position = if compact then UDim2.new(1, -346, 0, 12) else UDim2.new(1, -18, 0.5, 112)
+	end)
+	-- in a dive on phones that top spot belongs to the relic chips
+	local function diveHide()
+		holder.Visible = not (Hud.compact and player:GetAttribute("DiveRun") ~= nil)
+	end
+	player:GetAttributeChangedSignal("DiveRun"):Connect(diveHide)
+	Hud.onLayout(diveHide)
 
 	-- playtime ticks on the server every 15 s; interpolate locally between updates
 	local baseTime, baseClock = 0, os.clock()
