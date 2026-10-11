@@ -44,7 +44,7 @@ IslandService.start()
 CrystalService.start()
 ShopService.start()
 PetService.start()
-for _, name in { "ToolService", "HeistService", "RebirthService", "ExpeditionService", "DailyService", "PlaytimeService", "LeaderboardService", "DiveService" } do
+for _, name in { "ToolService", "HeistService", "RebirthService", "ExpeditionService", "DailyService", "PlaytimeService", "LeaderboardService", "DiveService", "PowerService" } do
 	local m = Services:FindFirstChild(name)
 	if m then
 		(require(m) :: any).start()

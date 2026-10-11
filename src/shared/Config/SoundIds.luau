@@ -23,6 +23,14 @@ return {
 		BossRoar = { id = "rbxassetid://9113980319", volume = 0.65, pitch = 0.9 },
 		RockImpact = { id = "rbxassetid://9118588165", volume = 0.5 },
 		Rumble = { id = "rbxassetid://9118692384", volume = 0.45, pitch = 0.7 },
+		-- creature powers
+		PowerCast = { id = "rbxassetid://9045751375", volume = 0.4, pitch = 1.5 },
+		PowerBoom = { id = "rbxassetid://9118588165", volume = 0.55, pitch = 0.8 },
+		PowerZap = { id = "rbxassetid://130679953063646", volume = 0.5, pitch = 1.8 },
+		PowerHeal = { id = "rbxassetid://112485797063762", volume = 0.45, pitch = 1.3 },
+		PowerShield = { id = "rbxassetid://134821092416328", volume = 0.5, pitch = 0.7 },
+		PowerDash = { id = "rbxassetid://17779566040", volume = 0.5, pitch = 0.6 },
+		PowerReady = { id = "rbxassetid://17779566040", volume = 0.2, pitch = 1.6 },
 	},
 	music = { id = "rbxassetid://140160840016693", volume = 0.18 },
 	-- Rift Dive tracks (APM Music, verified 2026-10-11): a driving drone in the caves, drums for bosses

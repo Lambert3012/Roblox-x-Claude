@@ -332,7 +332,7 @@ local function onMine(player: Player, target: any): string?
 	local crit = surge or rng:NextNumber() < Stats.critChance(data)
 	charge(player, crit and 3 or 1.4)
 	-- DamageMul: server-only player attribute (dive relics)
-	damage(c, player, Stats.damage(data) * mul * (crit and 3 or 1) * (surge and 3 or 1) * (player:GetAttribute("DamageMul") or 1), false, crit)
+	damage(c, player, Stats.damage(data) * mul * (crit and 3 or 1) * (surge and 3 or 1) * (player:GetAttribute("DamageMul") or 1) * (player:GetAttribute("PowerDmgMul") or 1), false, crit)
 	return nil
 end
 
@@ -671,6 +671,56 @@ function CrystalService.addDiveMob(run: number, model: Model, zone: string, hp: 
 end
 
 CrystalService.LUCKY_VALUE = { Golden = LUCKY.Golden.value, Rainbow = LUCKY.Rainbow.value }
+
+-- Live targets a player may hit within r of center (their dive run's crystals + monsters, or unlocked
+-- surface crystals), nearest first. Each entry: { id, pos, mob, boss, hp, maxHp }.
+function CrystalService.targets(player: Player, center: Vector3, r: number): { any }
+	local data = PlayerData.get(player)
+	local run = player:GetAttribute("DiveRun")
+	local out = {}
+	if not data then
+		return out
+	end
+	for _, c in crystals do
+		if not c.alive or not c.model then
+			continue
+		end
+		if run then
+			if c.dive ~= run then
+				continue
+			end
+		elseif c.dive or not data.zones[c.zone] then
+			continue
+		end
+		local d = (c.pos - center).Magnitude
+		if d <= r + (c.mob and 3 or 0) then
+			table.insert(out, { c = c, d = d })
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.d < b.d
+	end)
+	for i, e in out do
+		out[i] = e.c
+	end
+	return out
+end
+
+-- A creature power hits record c for dmg (counts as the player's damage, no surge charge).
+function CrystalService.powerHit(player: Player, c: any, dmg: number, crit: boolean?): boolean
+	if not c.alive then
+		return false
+	end
+	if not c.dive then
+		local data = PlayerData.get(player)
+		if data and data.backpack.count >= Stats.capacity(data) then
+			return false -- surface: a full bag can't hold more
+		end
+	end
+	petTarget[player] = { id = c.id, t = os.clock() }
+	player:SetAttribute("PetTarget", c.id)
+	return damage(c, player, dmg, true, crit)
+end
 
 -- Removes one dive crystal/monster without a reward (a bomber that blew itself up).
 function CrystalService.removeDive(id: number)

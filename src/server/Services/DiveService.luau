@@ -136,9 +136,24 @@ local function hurt(run: Run, p: Player, dmg: number, kind: string)
 	end
 	local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 	if hum and hum.Health > 0 then
+		-- creature powers: a dash makes you untouchable for a moment, Shell Guard soaks damage
+		if (p:GetAttribute("IFrameUntil") or 0) > serverTime() then
+			return
+		end
 		run.lastHit[p] = kind
 		if hasRelic(run, p, "ThickSkin") then
 			dmg *= 0.75
+		end
+		local shield = p:GetAttribute("PowerShield")
+		if typeof(shield) == "number" and shield > 0 and (p:GetAttribute("PowerShieldEnds") or 0) > serverTime() then
+			local absorbed = math.min(shield, dmg)
+			shield -= absorbed
+			dmg -= absorbed
+			p:SetAttribute("PowerShield", if shield > 0.5 then shield else nil)
+			PlayerData.fx(p, "PowerShieldHit", { left = shield, broke = shield <= 0.5 })
+			if dmg <= 0 then
+				return
+			end
 		end
 		if dmg >= hum.Health and hasRelic(run, p, "SecondWind") and not run.secondWindUsed[p] then
 			run.secondWindUsed[p] = true

@@ -46,6 +46,7 @@ type Mob = {
 	summoned: { [number]: boolean },
 	charging: { stopAt: number, dir: Vector3, hit: { [Player]: boolean } }?,
 	fuseAt: number?,
+	stunUntil: number?,
 }
 
 local CORRUPT_BODY = Color3.fromRGB(34, 22, 46)
@@ -506,6 +507,12 @@ function DiveMobs.spawnFloor(ctx: Ctx, spots: { Vector3 }, bossSpot: Vector3?, d
 					table.remove(list, k)
 					continue
 				end
+				if mob.stunUntil and now < mob.stunUntil and not mob.fuseAt then
+					-- stunned by a creature power: frozen in place (a lit bomber still goes off)
+					mob.vel.PlaneVelocity = Vector2.zero
+					mob.charging = nil
+					continue
+				end
 				local ok, err
 				if mob.boss then
 					ok, err = pcall(stepBoss, ctx, mob, now, dps)
@@ -530,6 +537,22 @@ function DiveMobs.clear(run: number)
 			mob.model:Destroy()
 		end
 	end
+end
+
+-- Stuns every monster of a run within r of pos (bosses only briefly). Returns the stunned record ids.
+function DiveMobs.stun(run: number, pos: Vector3, r: number, dur: number, bossMul: number): { number }
+	local ids = {}
+	local now = os.clock()
+	for _, mob in mobsByRun[run] or {} do
+		if mob.c.alive and (flat(mob.root.Position) - flat(pos)).Magnitude <= r + mob.root.Size.X / 2 then
+			local d = if mob.boss then dur * bossMul else dur
+			mob.stunUntil = math.max(mob.stunUntil or 0, now + d)
+			mob.nextAttack = math.max(mob.nextAttack, now + d + 0.4)
+			mob.model:SetAttribute("StunnedUntil", workspace:GetServerTimeNow() + d)
+			table.insert(ids, mob.c.id)
+		end
+	end
+	return ids
 end
 
 function DiveMobs.count(run: number): number
