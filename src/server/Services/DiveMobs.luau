@@ -5,6 +5,7 @@
 --
 --   melee   (Mite, Hound)  chase the nearest diver, wind up, bite
 --   ranged  (Spitter)      hovers in place, lobs a telegraphed rift orb at a diver
+--   bomber  (Bomber)       floats at the nearest diver, arms a ring and blows up (no loot if it does)
 --   boss    (every 5th floor) slam / barrage / charge / summon, guards the DEEPER gate
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -44,6 +45,7 @@ type Mob = {
 	boss: boolean,
 	summoned: { [number]: boolean },
 	charging: { stopAt: number, dir: Vector3, hit: { [Player]: boolean } }?,
+	fuseAt: number?,
 }
 
 local CORRUPT_BODY = Color3.fromRGB(34, 22, 46)
@@ -210,7 +212,7 @@ local function move(mob: Mob, dir: Vector3, speed: number)
 end
 
 local function register(ctx: Ctx, kind: string, def: any, at: Vector3, hp: number, boss: boolean): Mob
-	local floating = kind == "Spitter"
+	local floating = kind == "Spitter" or kind == "Bomber"
 	local model, hit, vel, align = buildBody(def.body, def.height, boss and Color3.fromRGB(255, 60, 90) or CORRUPT_EYE, floating, ctx.folder, at)
 	model:SetAttribute("MobKind", kind)
 	if boss then
@@ -290,6 +292,34 @@ local function stepMob(ctx: Ctx, mob: Mob, now: number)
 			end
 		end
 		return
+	end
+	if mob.kind == "Bomber" then
+		if mob.fuseAt then
+			mob.vel.PlaneVelocity = Vector2.zero
+			if now >= mob.fuseAt then
+				mob.fuseAt = nil
+				local at = Vector3.new(pos.X, ctx.origin.Y, pos.Z)
+				for _, p in ctx.divers() do
+					local rt = root(p)
+					if rt and (flat(rt.Position) - flat(at)).Magnitude <= Dive.BOMB_RADIUS and math.abs(rt.Position.Y - at.Y) < 12 then
+						ctx.hurt(p, math.floor(Dive.mobDamage(ctx.floor) * 1.6), "bomb")
+					end
+				end
+				ctx.fx("DiveBoom", { pos = at, r = Dive.BOMB_RADIUS })
+				CrystalService.removeDive(mob.c.id)
+			end
+			return
+		end
+		if target and tr then
+			if d <= Dive.BOMB_RANGE then
+				-- arm: it stops, swells and flashes; the ring shows where it will hit
+				mob.fuseAt = now + Dive.BOMB_FUSE
+				ctx.fx("DiveBomb", { id = mob.c.id, pos = Vector3.new(pos.X, ctx.origin.Y, pos.Z), r = Dive.BOMB_RADIUS, at = workspace:GetServerTimeNow() + Dive.BOMB_FUSE })
+			else
+				move(mob, tr.Position - pos, mob.def.speed)
+			end
+			return
+		end
 	end
 	if now < mob.busyUntil then
 		mob.vel.PlaneVelocity = Vector2.zero

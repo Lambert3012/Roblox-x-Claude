@@ -672,6 +672,20 @@ end
 
 CrystalService.LUCKY_VALUE = { Golden = LUCKY.Golden.value, Rainbow = LUCKY.Rainbow.value }
 
+-- Removes one dive crystal/monster without a reward (a bomber that blew itself up).
+function CrystalService.removeDive(id: number)
+	local c = crystals[id]
+	if not c then
+		return
+	end
+	c.alive = false
+	if c.model then
+		c.model:Destroy()
+		c.model = nil
+	end
+	crystals[id] = nil
+end
+
 -- Removes every crystal of a dive run (floor change / run end).
 function CrystalService.clearDive(run: number)
 	for id, c in crystals do

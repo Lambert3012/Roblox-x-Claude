@@ -491,7 +491,7 @@ local function dropRock(pos: Vector3, impactAt: number, r: number, floor: number
 	local dur = math.max(0.3, impactAt - now)
 	warnRing(pos, r, dur)
 	local band = Dive.band(floor)
-	local rockColor = band.zone == "Ember" and Color3.fromRGB(70, 46, 40) or (band.zone == "Void" and Color3.fromRGB(60, 50, 80) or Color3.fromRGB(96, 100, 120))
+	local rockColor = if band.zone == "Ember" then Color3.fromRGB(70, 46, 40) elseif band.zone == "Heart" then Color3.fromRGB(70, 44, 80) elseif band.zone == "Void" then Color3.fromRGB(60, 50, 80) else Color3.fromRGB(96, 100, 120)
 	local size = r * 0.9
 	local rock = new("Part", { Name = "FallingRock", Shape = Enum.PartType.Ball, Size = Vector3.new(size, size * 0.85, size), Color = rockColor, Material = Enum.Material.Slate, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Parent = fxFolder })
 	local fall = math.min(dur, 0.55)
@@ -897,6 +897,39 @@ function DiveCtl.start()
 	end)
 	State.onFx("DiveSpit", function(p)
 		spit(p.from, p.pos, p.at, p.r)
+	end)
+	State.onFx("DiveBomb", function(p)
+		-- bomber armed: pink ring + the monster pulses brighter until it pops
+		local dur = math.max(0.3, p.at - workspace:GetServerTimeNow())
+		warnRing(groundAt(p.pos), p.r, dur, Color3.fromRGB(255, 90, 200))
+		local m = modelById(p.id)
+		if m then
+			local hl = new("Highlight", { Name = "Fuse", FillColor = Color3.fromRGB(255, 120, 220), OutlineColor = Color3.new(1, 1, 1), FillTransparency = 0.7, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Parent = m })
+			task.spawn(function()
+				local t0 = os.clock()
+				while hl.Parent and os.clock() - t0 < dur do
+					local t = (os.clock() - t0) / dur
+					hl.FillTransparency = 0.7 - 0.6 * t * (0.5 + 0.5 * math.sin(os.clock() * (10 + t * 30)))
+					RunService.RenderStepped:Wait()
+				end
+			end)
+		end
+		Sound.play("MobGrowl")
+	end)
+	State.onFx("DiveBoom", function(p)
+		local pos = groundAt(p.pos)
+		local ball = new("Part", { Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), CFrame = CFrame.new(pos + Vector3.new(0, 2, 0)), Color = Color3.fromRGB(255, 120, 220), Material = Enum.Material.Neon, Transparency = 0.1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+		Theme.tween(ball, 0.35, { Size = Vector3.new(p.r * 2.2, p.r * 2.2, p.r * 2.2), Transparency = 1 }, Enum.EasingStyle.Quad)
+		task.delay(0.4, function()
+			ball:Destroy()
+		end)
+		for k = 1, 5 do
+			local a = k / 5 * math.pi * 2
+			debris(pos + Vector3.new(math.cos(a), 0, math.sin(a)) * p.r * 0.4, Color3.fromRGB(90, 50, 100))
+		end
+		Sound.play("RockImpact")
+		local dist = (workspace.CurrentCamera.CFrame.Position - pos).Magnitude
+		shake(1.1 * math.clamp(1 - dist / 60, 0.15, 1), 0.35)
 	end)
 	State.onFx("DiveSlam", function(p)
 		windup(p.id)

@@ -26,6 +26,12 @@ local STYLES = {
 		core = Color3.fromRGB(255, 230, 160),
 		rock = Color3.fromRGB(60, 40, 36),
 	},
+	-- deepest band: prismatic pink / white / cyan
+	Heart = {
+		shards = { Color3.fromRGB(255, 130, 220), Color3.fromRGB(240, 240, 255), Color3.fromRGB(120, 230, 255) },
+		core = Color3.fromRGB(255, 220, 250),
+		rock = Color3.fromRGB(50, 30, 60),
+	},
 }
 
 local function part(props: { [string]: any }, parent: Instance): BasePart

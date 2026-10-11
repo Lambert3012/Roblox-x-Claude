@@ -462,6 +462,7 @@ local ZONE_COLOR = {
 	Caverns = Color3.fromRGB(110, 190, 255),
 	Void = Color3.fromRGB(210, 100, 255),
 	Ember = Color3.fromRGB(255, 150, 70),
+	Heart = Color3.fromRGB(255, 140, 230),
 }
 
 -- Shards that fly from the crystal into the player, then the backpack pops.

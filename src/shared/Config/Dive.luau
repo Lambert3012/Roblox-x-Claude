@@ -68,7 +68,12 @@ Dive.MOBS = {
 	Mite = { body = "Shardling", height = 4.2, speed = 17, hp = 1.4, kind = "melee", from = 1, reach = 4.5 },
 	Hound = { body = "Nullhound", height = 4.4, speed = 23, hp = 2.6, kind = "melee", from = 4, reach = 5.5 },
 	Spitter = { body = "Eclipsar", height = 4.2, speed = 0, hp = 2, kind = "ranged", from = 3 },
+	-- floats at you and blows up: kill it before the fuse runs out, or get out of the ring
+	Bomber = { body = "Wispling", height = 3.6, speed = 19, hp = 0.9, kind = "bomber", from = 8 },
 } :: { [string]: MobDef }
+Dive.BOMB_RANGE = 7 -- arms when a diver is this close
+Dive.BOMB_FUSE = 1.1
+Dive.BOMB_RADIUS = 7.5
 Dive.MOB_AGGRO = 42 -- studs; monsters notice divers closer than this
 function Dive.mobCounts(floor: number, mul: number?): { [string]: number }
 	if Dive.isBossFloor(floor) then
@@ -79,6 +84,7 @@ function Dive.mobCounts(floor: number, mul: number?): { [string]: number }
 		Mite = math.floor(math.min(2 + floor // 2, 6) * m + 0.5),
 		Hound = floor >= 4 and math.floor(math.min((floor - 2) // 2, 3) * m + 0.5) or 0,
 		Spitter = floor >= 3 and math.floor(math.min(1 + (floor - 3) // 3, 3) * m + 0.5) or 0,
+		Bomber = floor >= 8 and math.floor(math.min(1 + (floor - 8) // 3, 3) * m + 0.5) or 0,
 	}
 end
 function Dive.mobDamage(floor: number): number
@@ -247,9 +253,19 @@ Dive.BANDS = {
 	{ name = "Glimmer Caves", zone = "Caverns", rock = Enum.Material.Slate, floor = Enum.Material.Rock, pit = Enum.Material.Water, pitGlow = Color3.fromRGB(60, 160, 255), light = Color3.fromRGB(120, 200, 255), fog = Color3.fromRGB(30, 50, 90) },
 	{ name = "Amethyst Depths", zone = "Void", rock = Enum.Material.Basalt, floor = Enum.Material.Slate, pit = Enum.Material.Glacier, pitGlow = Color3.fromRGB(190, 110, 255), light = Color3.fromRGB(200, 140, 255), fog = Color3.fromRGB(40, 30, 64) },
 	{ name = "Ember Core", zone = "Ember", rock = Enum.Material.Basalt, floor = Enum.Material.CrackedLava, pit = Enum.Material.CrackedLava, pitGlow = Color3.fromRGB(255, 90, 30), light = Color3.fromRGB(255, 140, 70), fog = Color3.fromRGB(80, 30, 20) },
+	-- past the floor 10 boss: the heart of the rift, prismatic crystal on ice
+	{ name = "Rift Heart", zone = "Heart", rock = Enum.Material.Basalt, floor = Enum.Material.Ice, pit = Enum.Material.Glacier, pitGlow = Color3.fromRGB(255, 110, 220), light = Color3.fromRGB(255, 140, 230), fog = Color3.fromRGB(56, 18, 66) },
 } :: { Band }
+-- floors 1-3, 4-6, 7-10 (ends with the second boss), 11+
+Dive.BAND_START = { 1, 4, 7, 11 }
 function Dive.band(floor: number): Band
-	return Dive.BANDS[math.clamp((floor - 1) // 3 + 1, 1, #Dive.BANDS)]
+	local i = 1
+	for k, start in Dive.BAND_START do
+		if floor >= start then
+			i = k
+		end
+	end
+	return Dive.BANDS[i]
 end
 
 return Dive
