@@ -37,6 +37,7 @@ local TITLES = {
 	Zone = "Unlock Zone",
 	Expedition = "Expeditions",
 	Daily = "Daily Rewards",
+	Forge = "Rift Forge",
 }
 local COLORS = {
 	Pets = C.orange,
@@ -49,6 +50,7 @@ local COLORS = {
 	Zone = C.blue,
 	Expedition = Color3.fromRGB(70, 170, 150),
 	Daily = Color3.fromRGB(240, 160, 40),
+	Forge = Color3.fromRGB(160, 90, 230),
 }
 
 -- shared UI state per menu (selected creature, tab...)
@@ -678,6 +680,48 @@ builders.Rebirth = function(root, data)
 			State.call("Rebirth", "perk", p.id)
 		end)
 		Theme.setButton(b, nil, nil, rank >= p.max or data.rebirthPoints < p.cost)
+	end
+end
+
+-- RIFT FORGE --------------------------------------------------------------------------------------
+
+builders.Forge = function(root, data)
+	local Dive = require(game:GetService("ReplicatedStorage").Shared.Config.Dive) :: any
+	local left = Theme.panel({ Size = UDim2.new(0.36, -6, 1, 0), Color = C.panel2, Radius = 14, StrokeWidth = 3, Parent = root })
+	Theme.text({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 8), Text = "Rift Shards", TextColor3 = Color3.fromRGB(150, 80, 220), MaxSize = 28, Parent = left })
+	Theme.icon("gem", UDim2.fromOffset(84, 84), left, { Position = UDim2.new(0.5, -42, 0, 44) })
+	Theme.text({ Size = UDim2.new(1, -20, 0, 50), Position = UDim2.fromOffset(10, 130), Text = Theme.fmt(data.shards or 0), TextColor3 = Color3.fromRGB(170, 90, 240), Stroke = 2, MaxSize = 46, Parent = left })
+	local info = {
+		"Shards drop only in Rift Dives:",
+		`• Bosses (every 5th floor)`,
+		`• Treasure Vault chests`,
+		`• Extracting from deep floors`,
+		"",
+		"Shards are part of your haul -",
+		"extract or lose them!",
+	}
+	Theme.text({ Size = UDim2.new(1, -20, 1, -200), Position = UDim2.fromOffset(10, 190), Text = table.concat(info, "\n"), TextColor3 = C.ink, Font = Theme.FONT_BODY, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxSize = 16, Parent = left })
+	local right = Theme.panel({ Size = UDim2.new(0.64, -6, 1, 0), Position = UDim2.new(0.36, 6, 0, 0), Color = C.panel2, Radius = 14, StrokeWidth = 3, Parent = root })
+	local holder = new("Frame", { Size = UDim2.new(1, -20, 1, -20), Position = UDim2.fromOffset(10, 10), BackgroundTransparency = 1, Parent = right })
+	Theme.list(Enum.FillDirection.Vertical, 6).Parent = holder
+	for i, u in Dive.UPGRADES do
+		local lvl = Dive.level(data, u.id)
+		local maxed = lvl >= #u.costs
+		local cost = u.costs[lvl + 1]
+		local row = new("Frame", { Size = UDim2.new(1, 0, 0, 70), BackgroundColor3 = C.panel, LayoutOrder = i, Parent = holder })
+		Theme.corner(10).Parent = row
+		Theme.stroke(2).Parent = row
+		Theme.text({ Size = UDim2.new(1, -150, 0, 26), Position = UDim2.fromOffset(10, 5), Text = `{u.name}  {lvl}/{#u.costs}`, TextColor3 = C.ink, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 21, Parent = row })
+		Theme.text({ Size = UDim2.new(1, -150, 0, 30), Position = UDim2.fromOffset(10, 34), Text = u.text, TextColor3 = Color3.fromRGB(120, 70, 190), Font = Theme.FONT_BODY, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, MaxSize = 15, Parent = row })
+		-- level pips
+		for k = 1, #u.costs do
+			local pip = new("Frame", { Size = UDim2.fromOffset(10, 10), Position = UDim2.new(1, -150 - (#u.costs - k + 1) * 13, 0, 12), BackgroundColor3 = k <= lvl and Color3.fromRGB(190, 110, 255) or Color3.fromRGB(210, 200, 225), Parent = row })
+			new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = pip })
+		end
+		local b = Theme.button({ Size = UDim2.fromOffset(130, 50), Position = UDim2.new(1, -138, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Color = Color3.fromRGB(160, 90, 230), Text = maxed and "MAX" or `{cost} shards`, TextSize = 18, Parent = row }, function()
+			State.call("DiveForge", "buy", u.id)
+		end)
+		Theme.setButton(b, nil, nil, maxed or (data.shards or 0) < (cost or math.huge))
 	end
 end
 

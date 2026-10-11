@@ -131,6 +131,38 @@ for _, m in Dive.MODS do
 	Dive.ModById[m.id] = m
 end
 
+-- Rift Shards: the dive-only currency (bosses, vault chests, deep extractions). Shards found in a
+-- dive are part of the haul - extract or lose them. Spent at the Rift Forge on permanent upgrades.
+function Dive.bossShards(floor: number): number
+	return 3 + (floor // 5) * 2
+end
+Dive.CHEST_SHARDS = 2
+function Dive.extractShards(floor: number): number
+	return floor // 2
+end
+
+export type Upgrade = { id: string, name: string, text: string, costs: { number }, per: number }
+Dive.UPGRADES = {
+	{ id = "Armor", name = "Rift Armor", text = "+25 max health in dives", costs = { 2, 5, 9, 15, 24, 38 }, per = 25 },
+	{ id = "Stabilizer", name = "Rift Stabilizer", text = "+6 seconds on every floor", costs = { 4, 8, 14, 22, 34 }, per = 6 },
+	{ id = "Prospector", name = "Prospector", text = "+10% value from dive crystals and monsters", costs = { 5, 10, 16, 25, 38 }, per = 0.1 },
+	{ id = "Bloom", name = "Bloom Affinity", text = "Life Blooms heal +15% more", costs = { 3, 7, 12, 20 }, per = 0.15 },
+	{ id = "Insurance", name = "Haul Insurance", text = "Keep 10% of the coins when a dive goes wrong", costs = { 6, 12, 20, 32 }, per = 0.1 },
+} :: { Upgrade }
+Dive.UpgradeById = {} :: { [string]: Upgrade }
+for _, u in Dive.UPGRADES do
+	Dive.UpgradeById[u.id] = u
+end
+-- level of a forge upgrade in a save (0 when never bought)
+function Dive.level(data: any, id: string): number
+	local u = data and data.diveUpg
+	return (u and u[id]) or 0
+end
+-- total bonus of an upgrade (level x per)
+function Dive.bonus(data: any, id: string): number
+	return Dive.level(data, id) * Dive.UpgradeById[id].per
+end
+
 -- Room features
 Dive.CHASM_CHANCE = 0.4 -- a trench with narrow bridges across one tunnel (floor 2+)
 Dive.FALL_DAMAGE = 0.25 -- of max health when you drop into a chasm

@@ -117,6 +117,8 @@ local function questTarget(stat: string, data: any, here: Vector3, myZone: strin
 		return nearest("MineShaft", here)
 	elseif stat == "dives" or stat == "diveBest" then
 		return nearest("DivePad", here)
+	elseif stat == "forgeBuys" then
+		return nearest("DiveForge", here)
 	elseif stat == "zones" then
 		local nextZone = Economy.Zones[Stats.bestZone(data) + 1]
 		return nextZone and zonePortal("Meadow", nextZone.id) or nil

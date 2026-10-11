@@ -1068,6 +1068,43 @@ local function diveGate(parent: Instance)
 	l.Brightness = 0.8
 	l.Parent = glow
 	Kit.marker("DivePad", CFrame.new(pad + Vector3.new(0, 1, 0)), m, { "DivePad" }, {})
+	-- Rift Forge: dark stone altar with a floating violet crystal (dive upgrades for Rift Shards)
+	local fp = G(pad + Vector3.new(-6, 0, 18))
+	local fm = Kit.model("RiftForge", m)
+	local stone = Color3.fromRGB(70, 60, 92)
+	for k, d in { { 7, 1.2 }, { 5.6, 1.1 }, { 4.2, 1.6 } } do
+		Kit.part({ Name = "Altar", Shape = Enum.PartType.Cylinder, Size = Vector3.new(d[2], d[1], d[1]), CFrame = CFrame.new(fp + Vector3.new(0, (k - 1) * 1.15 + d[2] / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = stone:Lerp(Color3.new(1, 1, 1), 0.08 * k), Material = Enum.Material.Slate, Parent = fm })
+	end
+	Kit.part({ Name = "Rune", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.15, 7.6, 7.6), CFrame = CFrame.new(fp + Vector3.new(0, 0.7, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(210, 120, 255), Material = Enum.Material.Neon, Transparency = 0.45, CanCollide = false, Parent = fm })
+	local core = Decor.riftModel("CrystalBig")
+	if core then
+		core:ScaleTo(1.25)
+		core:PivotTo(CFrame.new(fp + Vector3.new(0, 4.2, 0)) * CFrame.Angles(0, 0.6, 0))
+		for _, d in core:GetDescendants() do
+			if d:IsA("MeshPart") then
+				local t = d:GetAttribute("Tag")
+				if t == "Crystal" then
+					d.Color = Color3.fromRGB(190, 110, 255)
+					d.Material = Enum.Material.Glass
+					d.Transparency = 0.05
+				elseif t == "Core" then
+					d.Color = Color3.fromRGB(255, 200, 255)
+					d.Material = Enum.Material.Neon
+				elseif t == "Rock" then
+					d.Color = stone
+				end
+			end
+		end
+		core.Parent = fm
+	end
+	local glowPart = Kit.part({ Name = "ForgeGlow", Size = Vector3.one, CFrame = CFrame.new(fp + Vector3.new(0, 6, 0)), Transparency = 1, CanCollide = false, CanQuery = false, Parent = fm })
+	local fl = Instance.new("PointLight")
+	fl.Color = Color3.fromRGB(200, 120, 255)
+	fl.Range = 16
+	fl.Brightness = 1.2
+	fl.Parent = glowPart
+	Kit.label(glowPart, "RIFT FORGE", Vector2.new(14, 2.6), Vector3.new(0, 4.5, 0), Color3.fromRGB(230, 170, 255), 120)
+	Kit.marker("DiveForge", CFrame.new(fp + Vector3.new(0, 3, 0)), fm, { "DiveForge" }, {})
 	-- deepest divers board next to the pad, facing the arrival path
 	local bp = G(pad + Vector3.new(-6, 0, -18))
 	local arrival = Layout.ZONE_SPAWN.Mines

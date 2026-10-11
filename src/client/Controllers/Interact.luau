@@ -98,6 +98,8 @@ local function onPrompt(pp: ProximityPrompt)
 		Menus.open("Island")
 	elseif action == "Display" then
 		Menus.open("Pets", { displaySlot = pp:GetAttribute("Slot") })
+	elseif action == "Forge" then
+		Menus.open("Forge")
 	elseif action == "Heist" then
 		State.call("Heist", "interact")
 	elseif action == "Shaft" then
@@ -141,6 +143,10 @@ local function setupStations()
 		local pp = makePrompt(m :: BasePart, "Portal", "Travel", zoneName(target))
 		pp:SetAttribute("Target", target)
 		pp.MaxActivationDistance = 18
+	end
+	for _, m in CollectionService:GetTagged("DiveForge") do
+		local pp = makePrompt(m :: BasePart, "Forge", "Upgrade", "Rift Forge")
+		pp.MaxActivationDistance = 14
 	end
 	for _, m in CollectionService:GetTagged("MineShaft") do
 		local i = m:GetAttribute("Index") :: number

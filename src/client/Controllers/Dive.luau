@@ -232,7 +232,8 @@ local function updateHud(dt: number)
 		refs.timeScale.Scale = collapsing and (1 + math.abs(math.sin(os.clock() * 6)) * 0.12) or 1
 		local loot = player:GetAttribute("DiveLoot") or 0
 		local eggs = player:GetAttribute("DiveEggs") or 0
-		refs.loot.Text = Theme.fmt(loot) .. (eggs > 0 and `  +{eggs} egg{eggs > 1 and "s" or ""}` or "")
+		local shards = player:GetAttribute("DiveShards") or 0
+		refs.loot.Text = Theme.fmt(loot) .. (eggs > 0 and `  +{eggs} egg{eggs > 1 and "s" or ""}` or "") .. (shards > 0 and `  +{shards} shard{shards > 1 and "s" or ""}` or "")
 		local bonus = math.floor(Dive.DEPTH_BONUS * (floor - 1) * 100 + 0.5)
 		refs.status.Text = bonus > 0 and `AT RISK · +{bonus}% if banked` or "AT RISK"
 		local party = player:GetAttribute("DiveParty") or 1
@@ -577,6 +578,12 @@ function DiveCtl.start()
 		shake(1.1, 0.3)
 		Sound.play("Crit")
 	end)
+	State.onFx("ForgeBought", function(p)
+		local Dv = Dive :: any
+		local u = Dv.UpgradeById[p.id]
+		Hud.toast(`{u and u.name or p.id} upgraded to level {p.level}!`, "pink")
+		Sound.play("Upgrade")
+	end)
 	State.onFx("DiveFall", function()
 		Hud.toast("You fell into the chasm!", "bad")
 		shake(0.9, 0.3)
@@ -650,13 +657,18 @@ function DiveCtl.start()
 			eggs += n
 		end
 		local bonus = math.floor((p.bonus - 1) * 100 + 0.5)
-		Hud.banner("EXTRACTED!", `+{Theme.fmt(p.coins)} coins` .. (bonus > 0 and `  (+{bonus}% depth bonus)` or "") .. (eggs > 0 and `  ·  +{eggs} egg{eggs > 1 and "s" or ""}` or ""), Color3.fromRGB(70, 190, 110), "coin")
+		Hud.banner("EXTRACTED!", `+{Theme.fmt(p.coins)} coins` .. (bonus > 0 and `  (+{bonus}% depth)` or "") .. (eggs > 0 and `  ·  +{eggs} egg{eggs > 1 and "s" or ""}` or "") .. ((p.shards or 0) > 0 and `  ·  +{p.shards} Rift Shards` or ""), Color3.fromRGB(70, 190, 110), "coin")
 		Hud.flyCoins(math.clamp(math.floor(p.coins / 200), 6, 16))
 		Sound.play("Deliver")
 	end)
 	State.onFx("DiveLost", function(p)
 		local r = REASON[p.reason] or REASON.collapse
 		Hud.banner(r[1], p.coins > 0 and `Lost {Theme.fmt(p.coins)} coins  ·  {r[2]}` or r[2], Color3.fromRGB(200, 60, 80), "rebirth")
+		if (p.kept or 0) > 0 then
+			task.delay(2.8, function()
+				Hud.toast(`Haul Insurance saved {Theme.fmt(p.kept)} coins`, "gold")
+			end)
+		end
 		flashVignette(1)
 		shake(1.4, 0.6)
 		refs.fade.Visible = false

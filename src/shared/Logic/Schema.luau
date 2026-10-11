@@ -40,6 +40,8 @@ function Schema.default(): any
 		daily = { streak = 0, last = -1 }, -- last = UTC day number of the last claim
 		playtime = 0, -- seconds played in total
 		gifts = {}, -- one-time reward ids already given
+		shards = 0, -- Rift Shards (dive currency)
+		diveUpg = {}, -- Rift Forge upgrade levels by id
 	}
 end
 
@@ -198,6 +200,14 @@ function Schema.migrate(raw: any): any
 	local s = map(raw.settings)
 	d.settings.sfx = s.sfx ~= false
 	d.settings.music = s.music ~= false
+	d.shards = math.floor(num(raw.shards, 0, 0, 1e9))
+	local Dive = require(Shared.Config.Dive)
+	for _, u in Dive.UPGRADES do
+		local lvl = math.floor(num(map(raw.diveUpg)[u.id], 0, 0, #u.costs))
+		if lvl > 0 then
+			d.diveUpg[u.id] = lvl
+		end
+	end
 	return d
 end
 

@@ -86,6 +86,8 @@ return function(DevCommands: any)
 				d.eggs[tostring(amount)] = (d.eggs[tostring(amount)] or 0) + 1
 			elseif field == "zone" then
 				d.zones[tostring(amount)] = true
+			elseif field == "shards" then
+				d.shards += amount
 			end
 		end)
 		return "ok"

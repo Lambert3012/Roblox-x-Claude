@@ -231,6 +231,28 @@ return function(t: any)
 		end
 	end)
 
+	t.test("rift forge: upgrade math, costs grow, save migration keeps shards + levels", function()
+		local Dive = require(Shared.Config.Dive)
+		local d = Schema.default()
+		t.eq(d.shards, 0)
+		t.eq(Dive.level(d, "Armor"), 0)
+		t.eq(Dive.bonus(d, "Armor"), 0)
+		d.diveUpg.Armor = 3
+		t.eq(Dive.bonus(d, "Armor"), 75)
+		for _, u in Dive.UPGRADES do
+			for i = 2, #u.costs do
+				t.ok(u.costs[i] > u.costs[i - 1], u.id .. " costs grow")
+			end
+		end
+		local m = Schema.migrate({ shards = 12.7, diveUpg = { Armor = 99, Fake = 2, Bloom = 2 } })
+		t.eq(m.shards, 12)
+		t.eq(m.diveUpg.Armor, #Dive.UpgradeById.Armor.costs, "clamped to max")
+		t.eq(m.diveUpg.Bloom, 2)
+		t.eq(m.diveUpg.Fake, nil)
+		t.eq(Dive.bossShards(5), 5)
+		t.ok(Dive.bossShards(10) > Dive.bossShards(5))
+	end)
+
 	t.test("creature levels: xp curve, bonus multiplier and save migration", function()
 		t.eq(Stats.petLevel({ id = "Pebblit" }), 1)
 		local need1 = Economy.petXpNeed(1)

@@ -33,6 +33,7 @@ local ACTION_COLOR: { [string]: Color3 } = {
 	Beacon = Color3.fromRGB(255, 120, 200),
 	Display = Color3.fromRGB(190, 140, 255),
 	Shaft = Color3.fromRGB(90, 220, 180),
+	Forge = Color3.fromRGB(200, 120, 255),
 }
 
 local function keyText(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType): string

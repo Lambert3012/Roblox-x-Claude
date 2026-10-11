@@ -50,4 +50,8 @@ if game:GetService("RunService"):IsStudio() then
 			Menus.open(req.name, req.args)
 		end
 	end)
+	-- DevAutoMine = true/false toggles AUTO mining (the real client mining path, no input focus needed)
+	player:GetAttributeChangedSignal("DevAutoMine"):Connect(function()
+		Hud.autoMine = player:GetAttribute("DevAutoMine") == true
+	end)
 end

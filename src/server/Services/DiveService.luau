@@ -15,6 +15,7 @@ local Dive = require(Shared.Config.Dive)
 local Economy = require(Shared.Config.Economy)
 local Layout = require(Shared.Layout)
 local Stats = require(Shared.Logic.Stats)
+local Remotes = require(Shared.Remotes)
 local PlayerData = require(script.Parent.PlayerData)
 local Progress = require(script.Parent.Progress)
 local Guard = require(script.Parent.Guard)
@@ -25,7 +26,7 @@ local DiveMobs = require(script.Parent.DiveMobs)
 
 local DiveService = {}
 
-type Haul = { coins: number, eggs: { [string]: number } }
+type Haul = { coins: number, eggs: { [string]: number }, shards: number }
 type Run = {
 	id: number,
 	slot: number,
@@ -83,7 +84,7 @@ end
 
 local function setAttrs(player: Player, run: Run?)
 	if not run then
-		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP", "DiveMod" } do
+		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveShards", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP", "DiveMod" } do
 			player:SetAttribute(a, nil)
 		end
 		return
@@ -98,6 +99,7 @@ local function setAttrs(player: Player, run: Run?)
 	player:SetAttribute("DiveEnds", serverTime() + math.max(0, run.endsAt - now()))
 	player:SetAttribute("DiveLoot", h and h.coins or 0)
 	player:SetAttribute("DiveEggs", eggs)
+	player:SetAttribute("DiveShards", h and h.shards or 0)
 	player:SetAttribute("DiveReady", run.ready[player] or nil)
 	local n = 0
 	for _ in run.players do
@@ -145,7 +147,7 @@ local function leave(player: Player, reason: string)
 	if not run then
 		return
 	end
-	local haul = run.haul[player] or { coins = 0, eggs = {} }
+	local haul = run.haul[player] or { coins = 0, eggs = {}, shards = 0 }
 	playerRun[player] = nil
 	run.players[player] = nil
 	run.ready[player] = nil
@@ -156,12 +158,20 @@ local function leave(player: Player, reason: string)
 	if root then
 		root.Anchored = false
 	end
+	-- Rift Armor only lasts while diving
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum and hum.MaxHealth > 100 and hum.MaxHealth < 1e5 then
+		hum.MaxHealth = 100
+	end
 	if reason == "extract" then
 		local bonus = 1 + Dive.DEPTH_BONUS * (run.floor - 1)
 		local coins = math.floor(haul.coins * bonus)
+		local shards = haul.shards + Dive.extractShards(run.floor)
 		local stored = {}
 		PlayerData.mutate(player, function(data)
 			Progress.addCoins(data, coins)
+			data.shards += shards
+			Progress.bump(data, "shardsEarned", shards)
 			local total = 0
 			for _, n in data.eggs do
 				total += n
@@ -179,10 +189,21 @@ local function leave(player: Player, reason: string)
 			Progress.bump(data, "diveCoins", coins)
 			Progress.addXp(data, 20 * run.floor)
 		end)
-		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor })
+		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor, shards = shards })
 		sendOut(player)
 	elseif reason ~= "quit" then
-		PlayerData.fx(player, "DiveLost", { reason = reason, coins = haul.coins, eggs = haul.eggs, floor = run.floor })
+		-- Haul Insurance pays out a share of the lost coins
+		local kept = 0
+		local data = PlayerData.get(player)
+		if data and haul.coins > 0 then
+			kept = math.floor(haul.coins * Dive.bonus(data, "Insurance"))
+			if kept > 0 then
+				PlayerData.mutate(player, function(d)
+					Progress.addCoins(d, kept)
+				end)
+			end
+		end
+		PlayerData.fx(player, "DiveLost", { reason = reason, coins = haul.coins - kept, kept = kept, shards = haul.shards, eggs = haul.eggs, floor = run.floor })
 		if reason ~= "crushed" then
 			sendOut(player)
 		end
@@ -240,7 +261,7 @@ local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any, val
 		end
 		local h = run.haul[player]
 		local pets = Stats.petBonuses(data)
-		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * (valueMul or 1) * (run.mod and run.mod.value or 1) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
+		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * (valueMul or 1) * (run.mod and run.mod.value or 1) * (1 + Dive.bonus(data, "Prospector")) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
 		h.coins += coins
 		local egg: string? = nil
 		if share >= 0.3 then
@@ -275,12 +296,13 @@ local function onBossDown(run: Run, floor: number)
 			local coins = math.floor(Dive.crystalValue(floor, true) * 6 * zoneScale(data) * (1 + pets.Sell / 100))
 			h.coins += coins
 			h.eggs[egg] = (h.eggs[egg] or 0) + 1
+			h.shards += Dive.bossShards(floor)
 			PlayerData.mutate(p, function(d)
 				Progress.bump(d, "bosses", 1)
 				Progress.addXp(d, 60 * floor)
 				Progress.petXp(p, d, d.equipped, 40 * floor)
 			end)
-			PlayerData.fx(p, "DiveBossDown", { name = Dive.boss(floor).name, coins = coins, egg = egg, total = h.coins })
+			PlayerData.fx(p, "DiveBossDown", { name = Dive.boss(floor).name, coins = coins, egg = egg, total = h.coins, shards = Dive.bossShards(floor) })
 		end
 		setAttrs(p, run)
 	end
@@ -416,7 +438,7 @@ local function healTick(run: Run)
 			local root = Guard.root(p)
 			local hum = root and (p.Character :: Model):FindFirstChildOfClass("Humanoid")
 			if root and hum and hum.Health < hum.MaxHealth - 1 and (root.Position - (h.pos + Vector3.new(0, 3, 0))).Magnitude < Dive.HEAL_RANGE then
-				local amount = math.min(hum.MaxHealth * Dive.HEAL_FRACTION, hum.MaxHealth - hum.Health)
+				local amount = math.min(hum.MaxHealth * (Dive.HEAL_FRACTION + Dive.bonus(PlayerData.get(p), "Bloom")), hum.MaxHealth - hum.Health)
 				hum.Health += amount
 				h.model:Destroy()
 				h.model = nil
@@ -521,14 +543,15 @@ local function openChest(run: Run, opener: Player)
 		local h = run.haul[p]
 		if data and h then
 			local pets = Stats.petBonuses(data)
-			local coins = math.floor(Dive.chestCoins(floor) * zoneScale(data) * (1 + pets.Sell / 100))
+			local coins = math.floor(Dive.chestCoins(floor) * zoneScale(data) * (1 + pets.Sell / 100) * (1 + Dive.bonus(data, "Prospector")))
 			h.coins += coins
+			h.shards += Dive.CHEST_SHARDS
 			local egg: string? = nil
 			if rng:NextNumber() < Dive.CHEST_EGG_CHANCE then
 				egg = floor >= 6 and "RareRift" or "Rift"
 				h.eggs[egg :: string] = (h.eggs[egg :: string] or 0) + 1
 			end
-			PlayerData.fx(p, "DiveChest", { coins = coins, egg = egg, by = opener.DisplayName, pos = chest.pos, total = h.coins })
+			PlayerData.fx(p, "DiveChest", { coins = coins, egg = egg, shards = Dive.CHEST_SHARDS, by = opener.DisplayName, pos = chest.pos, total = h.coins })
 			setAttrs(p, run)
 		end
 	end
@@ -649,7 +672,11 @@ local function buildFloor(run: Run)
 	spawnHeals(run)
 	spawnVault(run)
 	run.ready = {}
-	run.endsAt = now() + Dive.floorTime(run.floor) * (run.mod and run.mod.time or 1)
+	local stab = 0
+	for p in run.players do
+		stab = math.max(stab, Dive.bonus(PlayerData.get(p), "Stabilizer"))
+	end
+	run.endsAt = now() + Dive.floorTime(run.floor) * (run.mod and run.mod.time or 1) + stab
 	task.spawn(rockLoop, run, run.token)
 end
 
@@ -747,8 +774,14 @@ local function startRun(party: { Player }): boolean
 	run.folder.Parent = divesFolder
 	for _, p in party do
 		run.players[p] = true
-		run.haul[p] = { coins = 0, eggs = {} }
+		run.haul[p] = { coins = 0, eggs = {}, shards = 0 }
 		playerRun[p] = run
+		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		local armor = Dive.bonus(PlayerData.get(p), "Armor")
+		if hum and armor > 0 and hum.MaxHealth <= 100 then
+			hum.MaxHealth = 100 + armor
+			hum.Health = hum.MaxHealth
+		end
 		local root = Guard.root(p)
 		if root then
 			root.Anchored = true
@@ -912,7 +945,42 @@ function DiveService.runOf(player: Player): any
 	return playerRun[player]
 end
 
+local FORGE_RANGE = 16
+local forgePos: Vector3? = nil
+
+function DiveService.forge(player: Player, action: any, id: any): (boolean, string)
+	if action ~= "buy" or typeof(id) ~= "string" or not Dive.UpgradeById[id] then
+		return false, "Invalid"
+	end
+	if not Guard.rate(player, "forge", 0.3) then
+		return false, "Too fast"
+	end
+	if forgePos and not Guard.near(player, forgePos, FORGE_RANGE) then
+		return false, "Walk to the Rift Forge"
+	end
+	local u = Dive.UpgradeById[id]
+	return PlayerData.mutate(player, function(data)
+		local lvl = Dive.level(data, id)
+		if lvl >= #u.costs then
+			return false, "Already maxed"
+		end
+		local cost = u.costs[lvl + 1]
+		if data.shards < cost then
+			return false, `Need {cost} Rift Shards`
+		end
+		data.shards -= cost
+		data.diveUpg[id] = lvl + 1
+		Progress.bump(data, "forgeBuys", 1)
+		PlayerData.fx(player, "ForgeBought", { id = id, level = lvl + 1 })
+		return true, "ok"
+	end)
+end
+
 function DiveService.start()
+	for _, m in game:GetService("CollectionService"):GetTagged("DiveForge") do
+		forgePos = (m :: BasePart).Position
+	end
+	Remotes.get("DiveForge").OnServerInvoke = DiveService.forge
 	divesFolder = Instance.new("Folder")
 	divesFolder.Name = "Dives"
 	divesFolder.Parent = workspace
