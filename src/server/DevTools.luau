@@ -275,6 +275,10 @@ return function(DevCommands: any)
 			local Dive = require(game:GetService("ReplicatedStorage").Shared.Config.Dive) :: any
 			Dive.CHASM_CHANCE = if arg == 1 then 1 else 0.4
 			Dive.VAULT_CHANCE = if arg == 1 then 1 else 0.45
+		elseif action == "relics" and run then
+			-- open a relic offer right now
+			DiveService.debugOffer(p)
+			task.wait(0.3)
 		elseif action == "god" then
 			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 			if hum then

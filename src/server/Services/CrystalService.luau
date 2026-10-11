@@ -328,7 +328,8 @@ local function onMine(player: Player, target: any): string?
 	local surge = surging(player)
 	local crit = surge or rng:NextNumber() < Stats.critChance(data)
 	charge(player, crit and 3 or 1.4)
-	damage(c, player, Stats.damage(data) * mul * (crit and 3 or 1) * (surge and 3 or 1), false, crit)
+	-- DamageMul: server-only player attribute (dive relics)
+	damage(c, player, Stats.damage(data) * mul * (crit and 3 or 1) * (surge and 3 or 1) * (player:GetAttribute("DamageMul") or 1), false, crit)
 	return nil
 end
 

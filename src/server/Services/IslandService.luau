@@ -532,7 +532,7 @@ local function applySpeed(player: Player, data: any)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum then
-		local speed = Stats.walkSpeed(data)
+		local speed = Stats.walkSpeed(data) * (player:GetAttribute("SpeedMul") or 1) -- run relics
 		if carryingCheck(player) then
 			speed *= Economy.Heist.CARRY_SPEED_FACTOR
 		end

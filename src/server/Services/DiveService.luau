@@ -46,6 +46,9 @@ type Run = {
 	chest: { pos: Vector3, model: Model, open: boolean }?, -- treasure vault chest (behind a crystal seal)
 	mod: Dive.Mod?, -- this floor's modifier
 	startFloor: number, -- checkpoint the run started on (bonus + shards count from here)
+	relics: { [Player]: { [string]: boolean } }, -- relics each diver picked this run
+	offers: { [Player]: { string } }, -- relic choices waiting for a pick
+	secondWindUsed: { [Player]: boolean },
 }
 
 local runs: { [number]: Run } = {}
@@ -114,6 +117,11 @@ local function setAttrs(player: Player, run: Run?)
 	player:SetAttribute("DiveBossHP", boss and boss.alive and math.clamp(boss.hp / boss.maxHp, 0, 1) or nil)
 end
 
+local function hasRelic(run: Run, p: Player, id: string): boolean
+	local r = run.relics[p]
+	return r ~= nil and r[id] == true
+end
+
 -- Damage from rocks / monsters. Divers waiting at DEEPER are safe.
 local function hurt(run: Run, p: Player, dmg: number, kind: string)
 	if run.ready[p] or not run.players[p] then
@@ -122,9 +130,78 @@ local function hurt(run: Run, p: Player, dmg: number, kind: string)
 	local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 	if hum and hum.Health > 0 then
 		run.lastHit[p] = kind
+		if hasRelic(run, p, "ThickSkin") then
+			dmg *= 0.75
+		end
+		if dmg >= hum.Health and hasRelic(run, p, "SecondWind") and not run.secondWindUsed[p] then
+			run.secondWindUsed[p] = true
+			hum.Health = hum.MaxHealth * 0.3
+			PlayerData.fx(p, "DiveSecondWind", {})
+			return
+		end
 		hum:TakeDamage(dmg)
 		PlayerData.fx(p, "DiveHurt", { hp = hum.Health, kind = kind })
 	end
+end
+
+local function relicList(run: Run, p: Player): string
+	local ids = {}
+	for id in run.relics[p] or {} do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	return table.concat(ids, ",")
+end
+
+-- applies the stat side of relics (damage / speed) through server-only attributes
+local function applyRelics(run: Run?, p: Player)
+	local function has(id: string): boolean
+		return run ~= nil and hasRelic(run, p, id)
+	end
+	p:SetAttribute("DamageMul", has("SharpEdge") and 1.4 or nil)
+	p:SetAttribute("SpeedMul", has("SwiftBoots") and 1.25 or nil)
+	p:SetAttribute("DiveRelics", run and relicList(run, p) or nil)
+	IslandService.applySpeed(p)
+end
+
+local function pickRelic(run: Run, p: Player, id: string): boolean
+	local offer = run.offers[p]
+	if not offer or not table.find(offer, id) then
+		return false
+	end
+	run.offers[p] = nil
+	run.relics[p] = run.relics[p] or {}
+	run.relics[p][id] = true
+	applyRelics(run, p)
+	PlayerData.fx(p, "RelicPicked", { id = id })
+	return true
+end
+
+-- offers 3 relics the diver does not own yet; a random one is taken if they do not choose in time
+local function offerRelics(run: Run, p: Player)
+	if run.offers[p] then
+		return
+	end
+	local pool = {}
+	for _, r in Dive.RELICS do
+		if not hasRelic(run, p, r.id) then
+			table.insert(pool, r.id)
+		end
+	end
+	if #pool == 0 then
+		return
+	end
+	local picks = {}
+	while #picks < 3 and #pool > 0 do
+		table.insert(picks, table.remove(pool, rng:NextInteger(1, #pool)))
+	end
+	run.offers[p] = picks
+	PlayerData.fx(p, "RelicOffer", { ids = picks, time = Dive.RELIC_PICK_TIME })
+	task.delay(Dive.RELIC_PICK_TIME + 0.5, function()
+		if run.offers[p] == picks and run.players[p] then
+			pickRelic(run, p, picks[rng:NextInteger(1, #picks)])
+		end
+	end)
 end
 
 -- back out in front of the pad (west, towards the arrival) - never on it, or the next countdown
@@ -155,6 +232,11 @@ local function leave(player: Player, reason: string)
 	run.players[player] = nil
 	run.ready[player] = nil
 	run.lastHit[player] = nil
+	run.relics[player] = nil
+	run.offers[player] = nil
+	if player.Parent then
+		applyRelics(nil, player)
+	end
 	run.haul[player] = nil
 	setAttrs(player, nil)
 	local root = Guard.root(player)
@@ -264,12 +346,13 @@ local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any, val
 		end
 		local h = run.haul[player]
 		local pets = Stats.petBonuses(data)
-		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * (valueMul or 1) * (run.mod and run.mod.value or 1) * (1 + Dive.bonus(data, "Prospector")) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
+		local greedy = hasRelic(run, player, "Greedy") and 1.25 or 1
+		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * greedy * (valueMul or 1) * (run.mod and run.mod.value or 1) * (1 + Dive.bonus(data, "Prospector")) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
 		h.coins += coins
 		local egg: string? = nil
 		if share >= 0.3 then
 			local id, chance = Dive.eggDrop(floor)
-			if id and rng:NextNumber() < chance * (c.lucky and 4 or 1) then
+			if id and rng:NextNumber() < chance * (c.lucky and 4 or 1) * (hasRelic(run, player, "EggMagnet") and 2 or 1) then
 				h.eggs[id] = (h.eggs[id] or 0) + 1
 				egg = id
 			end
@@ -279,6 +362,12 @@ local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any, val
 			Progress.petXp(player, d, d.equipped, (Economy.PetLevel.BREAK_XP.Caverns or 1) * (big and 2 or 1) * (c.lucky and 3 or 1))
 			Progress.addXp(d, math.floor((big and 10 or 4) * (1 + floor * 0.25)))
 		end)
+		if hasRelic(run, player, "Vampiric") then
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				hum.Health = math.min(hum.MaxHealth, hum.Health + 6)
+			end
+		end
 		PlayerData.fx(player, "DiveGain", { coins = coins, total = h.coins, pos = c.pos, egg = egg, lucky = c.lucky, zone = c.zone })
 		setAttrs(player, run)
 	end
@@ -296,7 +385,7 @@ local function onBossDown(run: Run, floor: number)
 		local h = run.haul[p]
 		if data and h then
 			local pets = Stats.petBonuses(data)
-			local coins = math.floor(Dive.crystalValue(floor, true) * 6 * zoneScale(data) * (1 + pets.Sell / 100))
+			local coins = math.floor(Dive.crystalValue(floor, true) * 6 * zoneScale(data) * (1 + pets.Sell / 100) * (hasRelic(run, p, "Greedy") and 1.25 or 1))
 			h.coins += coins
 			h.eggs[egg] = (h.eggs[egg] or 0) + 1
 			h.shards += Dive.bossShards(floor)
@@ -311,6 +400,11 @@ local function onBossDown(run: Run, floor: number)
 				Progress.petXp(p, d, d.equipped, 40 * floor)
 			end)
 			PlayerData.fx(p, "DiveBossDown", { name = Dive.boss(floor).name, coins = coins, egg = egg, total = h.coins, shards = Dive.bossShards(floor), checkpoint = unlocked and floor + 1 or nil })
+			task.delay(3.5, function()
+				if run.players[p] and run.floor == floor then
+					offerRelics(run, p)
+				end
+			end)
 		end
 		setAttrs(p, run)
 	end
@@ -551,7 +645,7 @@ local function openChest(run: Run, opener: Player)
 		local h = run.haul[p]
 		if data and h then
 			local pets = Stats.petBonuses(data)
-			local coins = math.floor(Dive.chestCoins(floor) * zoneScale(data) * (1 + pets.Sell / 100) * (1 + Dive.bonus(data, "Prospector")))
+			local coins = math.floor(Dive.chestCoins(floor) * zoneScale(data) * (1 + pets.Sell / 100) * (1 + Dive.bonus(data, "Prospector")) * (hasRelic(run, p, "Greedy") and 1.25 or 1))
 			h.coins += coins
 			h.shards += Dive.CHEST_SHARDS
 			local egg: string? = nil
@@ -560,6 +654,11 @@ local function openChest(run: Run, opener: Player)
 				h.eggs[egg :: string] = (h.eggs[egg :: string] or 0) + 1
 			end
 			PlayerData.fx(p, "DiveChest", { coins = coins, egg = egg, shards = Dive.CHEST_SHARDS, by = opener.DisplayName, pos = chest.pos, total = h.coins })
+			task.delay(1.5, function()
+				if run.players[p] then
+					offerRelics(run, p)
+				end
+			end)
 			setAttrs(p, run)
 		end
 	end
@@ -782,6 +881,9 @@ local function startRun(party: { Player }): boolean
 		lastHit = {},
 		heals = {},
 		folder = Instance.new("Folder"),
+		relics = {},
+		offers = {},
+		secondWindUsed = {},
 	}
 	runs[run.id] = run
 	run.folder.Name = "Run" .. run.id
@@ -968,6 +1070,13 @@ local FORGE_RANGE = 16
 local forgePos: Vector3? = nil
 
 function DiveService.forge(player: Player, action: any, id: any): (boolean, string)
+	if action == "relic" then
+		local run = playerRun[player]
+		if not run or typeof(id) ~= "string" then
+			return false, "Invalid"
+		end
+		return pickRelic(run, player, id), "ok"
+	end
 	if action == "start" then
 		if typeof(id) ~= "number" or id ~= math.floor(id) or not Dive.isCheckpoint(id) then
 			return false, "Invalid"
@@ -1071,6 +1180,12 @@ DiveService.debugNext = function(p: Player)
 	end
 end
 DiveService.debugLeave = leave
+DiveService.debugOffer = function(p: Player)
+	local run = playerRun[p]
+	if run then
+		offerRelics(run, p)
+	end
+end
 DiveService.debugRuns = function()
 	return runs
 end

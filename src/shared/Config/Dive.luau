@@ -163,6 +163,23 @@ function Dive.bonus(data: any, id: string): number
 	return Dive.level(data, id) * Dive.UpgradeById[id].per
 end
 
+-- Rift Relics: roguelite picks for ONE run. Vault chests and boss kills offer 3, you keep 1.
+export type Relic = { id: string, name: string, desc: string, icon: string, color: Color3 }
+Dive.RELICS = {
+	{ id = "SharpEdge", name = "Sharp Edge", desc = "+40% pickaxe damage", icon = "gem", color = Color3.fromRGB(120, 200, 255) },
+	{ id = "SwiftBoots", name = "Swift Boots", desc = "+25% walk speed", icon = "star", color = Color3.fromRGB(130, 255, 170) },
+	{ id = "Vampiric", name = "Vampiric Pick", desc = "Heal 6 HP for every crystal or monster you break", icon = "rebirth", color = Color3.fromRGB(255, 90, 120) },
+	{ id = "Greedy", name = "Greedy Gloves", desc = "+25% coins from everything in this dive", icon = "coin", color = Color3.fromRGB(255, 205, 70) },
+	{ id = "ThickSkin", name = "Thick Skin", desc = "Take 25% less damage", icon = "rebirth", color = Color3.fromRGB(190, 150, 110) },
+	{ id = "EggMagnet", name = "Egg Magnet", desc = "Double egg chance", icon = "egg", color = Color3.fromRGB(255, 150, 220) },
+	{ id = "SecondWind", name = "Second Wind", desc = "Survive one deadly hit with 30% health", icon = "star", color = Color3.fromRGB(255, 250, 200) },
+} :: { Relic }
+Dive.RelicById = {} :: { [string]: Relic }
+for _, r in Dive.RELICS do
+	Dive.RelicById[r.id] = r
+end
+Dive.RELIC_PICK_TIME = 15 -- seconds before a random relic is taken for you
+
 -- Checkpoints: beating the boss on floor 5k unlocks starting a dive on floor 5k+1.
 function Dive.isCheckpoint(floor: number): boolean
 	return floor == 1 or (floor > 1 and (floor - 1) % 5 == 0)

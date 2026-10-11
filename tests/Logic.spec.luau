@@ -249,6 +249,14 @@ return function(t: any)
 		t.eq(m.diveUpg.Armor, #Dive.UpgradeById.Armor.costs, "clamped to max")
 		t.eq(m.diveUpg.Bloom, 2)
 		t.eq(m.diveUpg.Fake, nil)
+		-- relics: unique ids, at least 3 to offer
+		local seenRelics = {}
+		for _, r in Dive.RELICS do
+			t.ok(not seenRelics[r.id], "dup relic " .. r.id)
+			seenRelics[r.id] = true
+			t.ok(Dive.RelicById[r.id] == r)
+		end
+		t.ok(#Dive.RELICS >= 3)
 		-- checkpoints
 		t.ok(Dive.isCheckpoint(1) and Dive.isCheckpoint(6) and Dive.isCheckpoint(11))
 		t.ok(not Dive.isCheckpoint(5) and not Dive.isCheckpoint(7))

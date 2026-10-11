@@ -71,6 +71,22 @@ local function buildHud()
 	refs.bossFill = Theme.bar(boss, UDim2.new(1, -70, 0, 20), UDim2.fromOffset(52, 33), Color3.fromRGB(255, 70, 100), Color3.fromRGB(190, 30, 80))
 	refs.boss = boss
 
+	-- active relics: small chips to the right of the dive panel
+	local chips = new("Frame", { Name = "Relics", Size = UDim2.fromOffset(200, 260), Position = UDim2.new(0.5, 248, 0, 12), BackgroundTransparency = 1, Parent = gui })
+	Theme.list(Enum.FillDirection.Vertical, 6).Parent = chips
+	refs.relicChips = chips
+	refs.relicKey = ""
+
+	-- relic offer: three cards to pick from
+	local offer = new("Frame", { Name = "RelicOffer", Size = UDim2.fromOffset(780, 380), Position = UDim2.fromScale(0.5, 0.56), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Visible = false, ZIndex = 20, Parent = gui })
+	refs.offerTitle = Theme.text({ Size = UDim2.new(1, 0, 0, 50), Text = "CHOOSE A RIFT RELIC", TextColor3 = Color3.fromRGB(240, 200, 255), Stroke = 3.5, MaxSize = 44, ZIndex = 21, Parent = offer })
+	refs.offerSub = Theme.text({ Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 50), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 20, ZIndex = 21, Parent = offer })
+	local cards = new("Frame", { Name = "Cards", Size = UDim2.new(1, 0, 0, 290), Position = UDim2.fromOffset(0, 88), BackgroundTransparency = 1, ZIndex = 21, Parent = offer })
+	Theme.list(Enum.FillDirection.Horizontal, 20, Enum.HorizontalAlignment.Center).Parent = cards
+	refs.offer = offer
+	refs.offerCards = cards
+	new("UIScale", { Parent = offer })
+
 	-- lobby countdown (big, center)
 	refs.lobby = Theme.text({ Size = UDim2.fromOffset(700, 70), Position = UDim2.fromScale(0.5, 0.28), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", TextColor3 = Color3.fromRGB(240, 190, 255), Stroke = 4, MaxSize = 60, Parent = gui })
 	refs.lobbySub = Theme.text({ Size = UDim2.fromOffset(700, 30), Position = UDim2.fromScale(0.5, 0.28) + UDim2.fromOffset(0, 50), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 22, Parent = gui })
@@ -261,6 +277,28 @@ local function updateHud(dt: number)
 				shake(0.18, 0.3)
 			end
 		end
+	end
+	-- relic chips
+	local relicIds = player:GetAttribute("DiveRelics") or ""
+	if run and relicIds ~= refs.relicKey then
+		refs.relicKey = relicIds
+		for _, c in refs.relicChips:GetChildren() do
+			if c:IsA("Frame") then
+				c:Destroy()
+			end
+		end
+		for i, id in string.split(relicIds, ",") do
+			local r = (Dive :: any).RelicById[id]
+			if r then
+				local chip = Theme.glass({ Size = UDim2.fromOffset(200, 34), Color = Color3.fromRGB(40, 24, 70), Radius = 12, LayoutOrder = i, Parent = refs.relicChips })
+				Theme.icon(r.icon, UDim2.fromOffset(30, 30), chip, { Position = UDim2.fromOffset(4, 2) })
+				Theme.text({ Size = UDim2.new(1, -46, 1, -8), Position = UDim2.fromOffset(40, 4), Text = r.name, TextColor3 = r.color, TextXAlignment = Enum.TextXAlignment.Left, Stroke = 1.6, MaxSize = 18, Parent = chip })
+			end
+		end
+	end
+	refs.relicChips.Visible = run ~= nil
+	if not run and refs.offer.Visible then
+		refs.offer.Visible = false
 	end
 	-- lobby countdown when standing near the pad
 	local lobbyEnds = workspace:GetAttribute("DiveLobbyEnds")
@@ -619,6 +657,71 @@ function DiveCtl.start()
 		local u = Dv.UpgradeById[p.id]
 		Hud.toast(`{u and u.name or p.id} upgraded to level {p.level}!`, "pink")
 		Sound.play("Upgrade")
+	end)
+	State.onFx("RelicOffer", function(p)
+		local cards = refs.offerCards
+		for _, c in cards:GetChildren() do
+			if c:IsA("GuiObject") then
+				c:Destroy()
+			end
+		end
+		local token = os.clock()
+		refs.offerToken = token
+		for i, id in p.ids do
+			local r = (Dive :: any).RelicById[id]
+			if not r then
+				continue
+			end
+			local card = new("TextButton", { Size = UDim2.fromOffset(230, 280), BackgroundColor3 = Color3.fromRGB(44, 26, 78), Text = "", AutoButtonColor = false, LayoutOrder = i, ZIndex = 22, Parent = cards })
+			Theme.corner(20).Parent = card
+			Theme.stroke(4, r.color).Parent = card
+			Theme.gradient(Color3.fromRGB(70, 40, 120), Color3.fromRGB(30, 16, 56), 90).Parent = card
+			local icon = Theme.icon(r.icon, UDim2.fromOffset(100, 100), card, { Position = UDim2.new(0.5, -50, 0, 22), ZIndex = 23 })
+			icon.ImageColor3 = r.color:Lerp(Color3.new(1, 1, 1), 0.4)
+			Theme.text({ Size = UDim2.new(1, -20, 0, 40), Position = UDim2.fromOffset(10, 132), Text = r.name, TextColor3 = r.color, Stroke = 2.5, MaxSize = 30, ZIndex = 23, Parent = card })
+			Theme.text({ Size = UDim2.new(1, -24, 0, 70), Position = UDim2.fromOffset(12, 178), Text = r.desc, TextWrapped = true, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 19, ZIndex = 23, Parent = card })
+			local sc = new("UIScale", { Scale = 0.2, Parent = card })
+			task.delay(0.08 * i, function()
+				Theme.tween(sc, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+			end)
+			card.MouseEnter:Connect(function()
+				Theme.tween(sc, 0.12, { Scale = 1.05 })
+			end)
+			card.MouseLeave:Connect(function()
+				Theme.tween(sc, 0.12, { Scale = 1 })
+			end)
+			card.Activated:Connect(function()
+				if refs.offerToken ~= token then
+					return
+				end
+				refs.offerToken = nil
+				Sound.play("Click")
+				State.call("DiveForge", "relic", id)
+			end)
+		end
+		refs.offer.Visible = true
+		Sound.play("Reveal")
+		task.spawn(function()
+			local ends = os.clock() + (p.time or 15)
+			while refs.offerToken == token and os.clock() < ends do
+				refs.offerSub.Text = `Pick one - it lasts for this dive  ·  {math.ceil(ends - os.clock())}s`
+				task.wait(0.2)
+			end
+		end)
+	end)
+	State.onFx("RelicPicked", function(p)
+		refs.offerToken = nil
+		refs.offer.Visible = false
+		local r = (Dive :: any).RelicById[p.id]
+		if r then
+			Hud.banner(string.upper(r.name), r.desc, r.color:Lerp(Color3.fromRGB(40, 20, 70), 0.4), r.icon)
+		end
+		Sound.play("Upgrade")
+	end)
+	State.onFx("DiveSecondWind", function()
+		Hud.banner("SECOND WIND!", "You shrugged off a deadly hit", Color3.fromRGB(230, 200, 90), "star")
+		flashVignette(0.6)
+		Sound.play("LevelUp")
 	end)
 	State.onFx("DiveFall", function()
 		Hud.toast("You fell into the chasm!", "bad")
