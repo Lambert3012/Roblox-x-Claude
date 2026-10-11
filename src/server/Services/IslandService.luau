@@ -594,8 +594,27 @@ function IslandService.travel(player: Player, target: any): (boolean, string)
 		return false, "Loading"
 	end
 	if target == "Home" then
+		if player:GetAttribute("DiveRun") then
+			-- leaving a dive this way loses the haul: ask for a second press
+			local armed = player:GetAttribute("HomeArmed")
+			if typeof(armed) ~= "number" or os.clock() - armed > 4 then
+				player:SetAttribute("HomeArmed", os.clock())
+				return false, "Press HOME again to abandon the dive - your haul will be lost!"
+			end
+			player:SetAttribute("HomeArmed", nil)
+		end
 		player:SetAttribute("Area", nil)
 		IslandService.teleport(player, IslandService.homeCFrame(player), "Meadow")
+		return true, "ok"
+	end
+	if target == "Dive" then
+		if player:GetAttribute("DiveRun") then
+			return false, "You are already diving!"
+		end
+		-- in front of the dive pad (west side), facing the gate
+		local p = Layout.DIVE_GATE + Vector3.new(-16, 5, 0)
+		IslandService.teleport(player, CFrame.lookAt(p, Vector3.new(Layout.DIVE_GATE.X, p.Y, Layout.DIVE_GATE.Z)), "Meadow")
+		player:SetAttribute("Area", "Mines")
 		return true, "ok"
 	end
 	local near: { pos: Vector3, target: string, from: string? }? = nil

@@ -328,7 +328,7 @@ function Hud.build()
 	navButton(nav, "Rebirth", "Rebirth", C.purple, "rebirth", 6)
 
 	-- right side: auto mine + home
-	local side = new("Frame", { Name = "Side", Size = UDim2.fromOffset(170, 150), Position = UDim2.new(1, -18, 0.5, 30), AnchorPoint = Vector2.new(1, 0.5), BackgroundTransparency = 1, Parent = gui })
+	local side = new("Frame", { Name = "Side", Size = UDim2.fromOffset(170, 218), Position = UDim2.new(1, -18, 0.5, -4), AnchorPoint = Vector2.new(1, 0.5), BackgroundTransparency = 1, Parent = gui })
 	Theme.list(Enum.FillDirection.Vertical, 12, Enum.HorizontalAlignment.Right).Parent = side
 	local function sideButton(name: string, text: string, base: string, icon: string, order: number, onClick: () -> ()): ImageButton
 		local b = new("ImageButton", { Name = name, Size = UDim2.fromOffset(170, 62), BackgroundTransparency = 1, Image = Theme.Icons[base], LayoutOrder = order, Parent = side })
@@ -364,6 +364,11 @@ function Hud.build()
 	sideButton("Home", "HOME", "hud_btn_orange", "home", 2, function()
 		State.call("Travel", "Home")
 	end)
+	-- straight to the Rift Dive gate in the Crystal Mines
+	local dive = sideButton("Dive", "DIVE", "hud_btn_grey", "rebirth", 0, function()
+		State.call("Travel", "Dive")
+	end)
+	dive.ImageColor3 = Color3.fromRGB(200, 140, 255)
 
 	-- left side: quest scroll
 	local quest = art("hud_quest", UDim2.fromOffset(190, 225), UDim2.new(0, 14, 0, 190))
