@@ -276,6 +276,10 @@ local function updateHud(dt: number)
 			if math.random() < dt * 2 then
 				shake(0.18, 0.3)
 			end
+			if os.clock() - (refs.lastRumble or 0) > 3.5 then
+				refs.lastRumble = os.clock()
+				Sound.play("Rumble")
+			end
 		end
 	end
 	-- relic chips
@@ -431,7 +435,9 @@ local function dropRock(pos: Vector3, impactAt: number, r: number, floor: number
 		Theme.tween(rock, fall, { CFrame = CFrame.new(pos + Vector3.new(0, size * 0.4, 0)) * CFrame.Angles(1.2, 2, 0.4) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		task.wait(fall)
 		debris(pos, rockColor)
-		Sound.play("Break")
+		if (workspace.CurrentCamera.CFrame.Position - pos).Magnitude < 60 then
+			Sound.play("RockImpact")
+		end
 		local cam = workspace.CurrentCamera
 		local dist = (cam.CFrame.Position - pos).Magnitude
 		if dist < 40 then
@@ -459,6 +465,17 @@ local function windup(id: number)
 	local m = modelById(id)
 	if not m then
 		return
+	end
+	local cam = workspace.CurrentCamera
+	if (cam.CFrame.Position - m:GetPivot().Position).Magnitude < 45 and not m:GetAttribute("Growled") then
+		-- one growl per wind-up burst, not on every single bite
+		m:SetAttribute("Growled", true)
+		Sound.play("MobGrowl")
+		task.delay(2.5, function()
+			if m.Parent then
+				m:SetAttribute("Growled", nil)
+			end
+		end)
 	end
 	local hl = m:FindFirstChild("Windup") :: Highlight?
 	if not hl then
@@ -516,7 +533,7 @@ local function slam(pos: Vector3, r: number, at: number)
 			local a = k / 6 * math.pi * 2
 			debris(pos + Vector3.new(math.cos(a), 0, math.sin(a)) * r * 0.5, Color3.fromRGB(80, 70, 90))
 		end
-		Sound.play("Break")
+		Sound.play("RockImpact")
 		local cam = workspace.CurrentCamera
 		local dist = (cam.CFrame.Position - pos).Magnitude
 		shake(1.4 * math.clamp(1 - dist / 70, 0.2, 1), 0.45)
@@ -768,12 +785,13 @@ function DiveCtl.start()
 	State.onFx("DiveBossRoar", function(p)
 		windup(p.id)
 		shake(0.8, 0.6)
-		Sound.play("RiftStart")
+		Sound.play("BossRoar")
 	end)
 	State.onFx("DiveBossSpawn", function(p)
 		task.wait(1.2) -- after the floor banner
 		Hud.banner("BOSS FLOOR!", `{p.name} guards the way down`, Color3.fromRGB(200, 40, 70), "rebirth")
 		shake(0.6, 0.8)
+		Sound.play("BossRoar")
 	end)
 	State.onFx("DiveBossDown", function(p)
 		if p.checkpoint then

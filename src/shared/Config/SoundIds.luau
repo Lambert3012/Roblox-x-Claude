@@ -1,5 +1,5 @@
 --!strict
--- Sound asset IDs from the Roblox Creator Store, each verified to load in Studio (2026-10-10).
+-- Sound asset IDs from the Roblox Creator Store, each verified to load in Studio (2026-10-10/11).
 -- Empty id = silent; the game is fully playable without audio.
 
 return {
@@ -18,6 +18,11 @@ return {
 		Deliver = { id = "rbxassetid://9067124098", volume = 0.55 },
 		Crit = { id = "rbxassetid://130679953063646", volume = 0.6, pitch = 0.7 },
 		Click = { id = "rbxassetid://17779566040", volume = 0.35 },
+		-- Rift Dive (Pro Sound Effects, verified 2026-10-11)
+		MobGrowl = { id = "rbxassetid://9113973119", volume = 0.4, pitch = 1.6 },
+		BossRoar = { id = "rbxassetid://9113980319", volume = 0.65, pitch = 0.9 },
+		RockImpact = { id = "rbxassetid://9118588165", volume = 0.5 },
+		Rumble = { id = "rbxassetid://9118692384", volume = 0.45, pitch = 0.7 },
 	},
 	music = { id = "rbxassetid://140160840016693", volume = 0.18 },
 } :: { sfx: { [string]: { id: string, volume: number?, pitch: number? } }, music: { id: string, volume: number? } }
