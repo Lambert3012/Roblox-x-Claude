@@ -163,6 +163,19 @@ function Dive.bonus(data: any, id: string): number
 	return Dive.level(data, id) * Dive.UpgradeById[id].per
 end
 
+-- Checkpoints: beating the boss on floor 5k unlocks starting a dive on floor 5k+1.
+function Dive.isCheckpoint(floor: number): boolean
+	return floor == 1 or (floor > 1 and (floor - 1) % 5 == 0)
+end
+-- the floor a party starts on: everyone's chosen start, capped by what they unlocked; lowest wins
+function Dive.partyStart(datas: { any }): number
+	local start = math.huge
+	for _, d in datas do
+		start = math.min(start, math.min(d.diveStart or 1, d.diveCheckpoint or 1))
+	end
+	return if start == math.huge then 1 else start
+end
+
 -- Room features
 Dive.CHASM_CHANCE = 0.4 -- a trench with narrow bridges across one tunnel (floor 2+)
 Dive.FALL_DAMAGE = 0.25 -- of max health when you drop into a chasm

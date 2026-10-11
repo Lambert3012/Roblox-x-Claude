@@ -88,6 +88,8 @@ return function(DevCommands: any)
 				d.zones[tostring(amount)] = true
 			elseif field == "shards" then
 				d.shards += amount
+			elseif field == "checkpoint" then
+				d.diveCheckpoint = amount
 			end
 		end)
 		return "ok"

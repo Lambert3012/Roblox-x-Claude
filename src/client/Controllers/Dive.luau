@@ -77,6 +77,11 @@ local function buildHud()
 	refs.lobbyScale = new("UIScale", { Parent = refs.lobby })
 	refs.lobby.Visible = false
 	refs.lobbySub.Visible = false
+	-- checkpoint picker (only once you unlocked a deeper start)
+	local picker = new("Frame", { Name = "StartPicker", Size = UDim2.fromOffset(600, 52), Position = UDim2.fromScale(0.5, 0.28) + UDim2.fromOffset(0, 96), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Visible = false, Parent = gui })
+	Theme.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center).Parent = picker
+	refs.picker = picker
+	refs.pickerKey = ""
 
 	-- full-screen layers: black fade for floor changes, red vignette for danger
 	local fade = new("Frame", { Name = "DiveFade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 4, 16), BackgroundTransparency = 1, Visible = false, ZIndex = 40, Parent = Hud.overlay })
@@ -234,7 +239,7 @@ local function updateHud(dt: number)
 		local eggs = player:GetAttribute("DiveEggs") or 0
 		local shards = player:GetAttribute("DiveShards") or 0
 		refs.loot.Text = Theme.fmt(loot) .. (eggs > 0 and `  +{eggs} egg{eggs > 1 and "s" or ""}` or "") .. (shards > 0 and `  +{shards} shard{shards > 1 and "s" or ""}` or "")
-		local bonus = math.floor(Dive.DEPTH_BONUS * (floor - 1) * 100 + 0.5)
+		local bonus = math.floor(Dive.DEPTH_BONUS * (floor - (player:GetAttribute("DiveStart") or 1)) * 100 + 0.5)
 		refs.status.Text = bonus > 0 and `AT RISK · +{bonus}% if banked` or "AT RISK"
 		local party = player:GetAttribute("DiveParty") or 1
 		if ready then
@@ -272,11 +277,42 @@ local function updateHud(dt: number)
 		end
 		refs.lobby.Text = txt
 		refs.lobbySub.Text = n > 1 and `{n} divers on the pad  ·  step off to cancel` or "Step off the pad to cancel  ·  friends can join now"
+		local start = workspace:GetAttribute("DiveLobbyStart") or 1
+		if start > 1 then
+			refs.lobbySub.Text = `Starting on FLOOR {start}  ·  ` .. refs.lobbySub.Text
+		end
 		refs.lobby.Visible = true
 		refs.lobbySub.Visible = true
 	else
 		refs.lobby.Visible = false
 		refs.lobbySub.Visible = false
+	end
+	-- start floor buttons while standing on (or next to) the pad
+	local data = State.data
+	local cp = data and data.diveCheckpoint or 1
+	local showPicker = not run and nearPad and cp > 1
+	refs.picker.Visible = showPicker == true
+	if showPicker then
+		local key = `{cp}:{data.diveStart}`
+		if refs.pickerKey ~= key then
+			refs.pickerKey = key
+			for _, c in refs.picker:GetChildren() do
+				if c:IsA("GuiButton") then
+					c:Destroy()
+				end
+			end
+			local f = 1
+			local order = 0
+			while f <= cp do
+				order += 1
+				local floor = f
+				local chosen = (data.diveStart or 1) == floor
+				Theme.button({ Size = UDim2.fromOffset(130, 46), Color = chosen and Color3.fromRGB(190, 110, 255) or C.grey, Text = `Floor {floor}`, TextSize = 18, LayoutOrder = order, Parent = refs.picker }, function()
+					State.call("DiveForge", "start", floor)
+				end)
+				f += 5
+			end
+		end
 	end
 	-- vignette: collapse pulse + hit flashes
 	local flash = refs.vigFlash or 0
@@ -637,6 +673,11 @@ function DiveCtl.start()
 		shake(0.6, 0.8)
 	end)
 	State.onFx("DiveBossDown", function(p)
+		if p.checkpoint then
+			task.delay(3, function()
+				Hud.toast(`Checkpoint unlocked: you can now start dives on Floor {p.checkpoint}!`, "gold")
+			end)
+		end
 		Hud.banner("BOSS DEFEATED!", `+{Theme.fmt(p.coins)} coins  ·  +1 {p.egg == "RareRift" and "Rare Rift Egg" or "Rift Egg"}  ·  DEEPER is open!`, Color3.fromRGB(240, 170, 40), "star")
 		Hud.flyCoins(14)
 		Sound.play("LevelUp")

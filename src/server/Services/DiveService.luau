@@ -45,6 +45,7 @@ type Run = {
 	folder: Folder, -- everything this run builds lives in here
 	chest: { pos: Vector3, model: Model, open: boolean }?, -- treasure vault chest (behind a crystal seal)
 	mod: Dive.Mod?, -- this floor's modifier
+	startFloor: number, -- checkpoint the run started on (bonus + shards count from here)
 }
 
 local runs: { [number]: Run } = {}
@@ -84,7 +85,7 @@ end
 
 local function setAttrs(player: Player, run: Run?)
 	if not run then
-		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveShards", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP", "DiveMod" } do
+		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveShards", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP", "DiveMod", "DiveStart" } do
 			player:SetAttribute(a, nil)
 		end
 		return
@@ -107,6 +108,7 @@ local function setAttrs(player: Player, run: Run?)
 	end
 	player:SetAttribute("DiveParty", n)
 	player:SetAttribute("DiveMod", run.mod and run.mod.id or nil)
+	player:SetAttribute("DiveStart", run.startFloor)
 	local boss = run.boss
 	player:SetAttribute("DiveBoss", boss and boss.alive and Dive.boss(run.floor).name or nil)
 	player:SetAttribute("DiveBossHP", boss and boss.alive and math.clamp(boss.hp / boss.maxHp, 0, 1) or nil)
@@ -125,9 +127,10 @@ local function hurt(run: Run, p: Player, dmg: number, kind: string)
 	end
 end
 
-local function exitCFrame(i: number?): CFrame
-	local a = (i or rng:NextInteger(1, 8)) * 0.8
-	local p = Layout.DIVE_GATE + Vector3.new(math.cos(a) * 12 - 6, 5, math.sin(a) * 12)
+-- back out in front of the pad (west, towards the arrival) - never on it, or the next countdown
+-- would pull you straight into another dive
+local function exitCFrame(): CFrame
+	local p = Layout.DIVE_GATE + Vector3.new(-(Dive.LOBBY_RADIUS + rng:NextNumber(5, 9)), 5, rng:NextNumber(-7, 7))
 	return CFrame.lookAt(p, Vector3.new(Layout.DIVE_GATE.X, p.Y, Layout.DIVE_GATE.Z))
 end
 
@@ -164,9 +167,9 @@ local function leave(player: Player, reason: string)
 		hum.MaxHealth = 100
 	end
 	if reason == "extract" then
-		local bonus = 1 + Dive.DEPTH_BONUS * (run.floor - 1)
+		local bonus = 1 + Dive.DEPTH_BONUS * (run.floor - run.startFloor)
 		local coins = math.floor(haul.coins * bonus)
-		local shards = haul.shards + Dive.extractShards(run.floor)
+		local shards = haul.shards + (if run.floor > run.startFloor then Dive.extractShards(run.floor) else 0)
 		local stored = {}
 		PlayerData.mutate(player, function(data)
 			Progress.addCoins(data, coins)
@@ -297,12 +300,17 @@ local function onBossDown(run: Run, floor: number)
 			h.coins += coins
 			h.eggs[egg] = (h.eggs[egg] or 0) + 1
 			h.shards += Dive.bossShards(floor)
+			local unlocked = false
 			PlayerData.mutate(p, function(d)
+				if floor + 1 > d.diveCheckpoint then
+					d.diveCheckpoint = floor + 1
+					unlocked = true
+				end
 				Progress.bump(d, "bosses", 1)
 				Progress.addXp(d, 60 * floor)
 				Progress.petXp(p, d, d.equipped, 40 * floor)
 			end)
-			PlayerData.fx(p, "DiveBossDown", { name = Dive.boss(floor).name, coins = coins, egg = egg, total = h.coins, shards = Dive.bossShards(floor) })
+			PlayerData.fx(p, "DiveBossDown", { name = Dive.boss(floor).name, coins = coins, egg = egg, total = h.coins, shards = Dive.bossShards(floor), checkpoint = unlocked and floor + 1 or nil })
 		end
 		setAttrs(p, run)
 	end
@@ -752,11 +760,17 @@ local function startRun(party: { Player }): boolean
 	end
 	slotsUsed[slot] = true
 	nextRunId += 1
+	local datas = {}
+	for _, p in party do
+		table.insert(datas, PlayerData.get(p))
+	end
+	local startFloor = Dive.partyStart(datas)
 	local run: Run = {
 		id = nextRunId,
 		slot = slot,
 		origin = Layout.diveSlot(slot),
-		floor = 1,
+		floor = startFloor,
+		startFloor = startFloor,
 		token = 0,
 		players = {},
 		ready = {},
@@ -787,7 +801,7 @@ local function startRun(party: { Player }): boolean
 			root.Anchored = true
 		end
 	end
-	fxRun(run, "DiveDescend", { floor = 1, band = Dive.band(1).name, start = true })
+	fxRun(run, "DiveDescend", { floor = startFloor, band = Dive.band(startFloor).name, start = true })
 	task.wait(0.7)
 	local ok, err = pcall(buildFloor, run)
 	if not ok then
@@ -812,7 +826,7 @@ local function startRun(party: { Player }): boolean
 		setAttrs(p, run)
 	end
 	run.busy = false
-	fxRun(run, "DiveFloor", { floor = 1, band = Dive.band(1).name, time = Dive.floorTime(1), start = true })
+	fxRun(run, "DiveFloor", { floor = startFloor, band = Dive.band(startFloor).name, time = Dive.floorTime(startFloor), start = true, layout = run.room and run.room.layout })
 	return true
 end
 
@@ -921,6 +935,11 @@ local function lobbyTick()
 		end
 	end
 	workspace:SetAttribute("DiveLobbyCount", #onPad)
+	local datas = {}
+	for _, p in onPad do
+		table.insert(datas, PlayerData.get(p))
+	end
+	workspace:SetAttribute("DiveLobbyStart", Dive.partyStart(datas))
 	if #onPad == 0 then
 		lobbyEnds = nil
 		workspace:SetAttribute("DiveLobbyEnds", nil)
@@ -949,6 +968,18 @@ local FORGE_RANGE = 16
 local forgePos: Vector3? = nil
 
 function DiveService.forge(player: Player, action: any, id: any): (boolean, string)
+	if action == "start" then
+		if typeof(id) ~= "number" or id ~= math.floor(id) or not Dive.isCheckpoint(id) then
+			return false, "Invalid"
+		end
+		return PlayerData.mutate(player, function(data)
+			if id > data.diveCheckpoint then
+				return false, `Beat the boss on floor {id - 1} first`
+			end
+			data.diveStart = id
+			return true, "ok"
+		end)
+	end
 	if action ~= "buy" or typeof(id) ~= "string" or not Dive.UpgradeById[id] then
 		return false, "Invalid"
 	end

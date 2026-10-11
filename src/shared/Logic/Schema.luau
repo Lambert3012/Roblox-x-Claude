@@ -41,6 +41,8 @@ function Schema.default(): any
 		playtime = 0, -- seconds played in total
 		gifts = {}, -- one-time reward ids already given
 		shards = 0, -- Rift Shards (dive currency)
+		diveCheckpoint = 1, -- deepest start floor unlocked (1, 6, 11, ...)
+		diveStart = 1, -- chosen start floor
 		diveUpg = {}, -- Rift Forge upgrade levels by id
 	}
 end
@@ -201,6 +203,10 @@ function Schema.migrate(raw: any): any
 	d.settings.sfx = s.sfx ~= false
 	d.settings.music = s.music ~= false
 	d.shards = math.floor(num(raw.shards, 0, 0, 1e9))
+	local cp = math.floor(num(raw.diveCheckpoint, 1, 1, 1000))
+	d.diveCheckpoint = if (cp - 1) % 5 == 0 then cp else cp - (cp - 1) % 5
+	local st = math.floor(num(raw.diveStart, 1, 1, d.diveCheckpoint))
+	d.diveStart = if (st - 1) % 5 == 0 then st else 1
 	local Dive = require(Shared.Config.Dive)
 	for _, u in Dive.UPGRADES do
 		local lvl = math.floor(num(map(raw.diveUpg)[u.id], 0, 0, #u.costs))
