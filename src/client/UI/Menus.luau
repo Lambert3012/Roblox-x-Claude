@@ -487,6 +487,10 @@ builders.Inventory = function(root, data)
 		end)()}`,
 		`Creatures: {Stats.countPets(data)} / {Economy.PET_INVENTORY_CAP}`,
 		`Rebirths: {data.rebirths}  ·  Rebirth points: {data.rebirthPoints}`,
+		"",
+		`RIFT DIVE  ·  deepest floor: {data.stats.diveBest or 0}`,
+		`Dives extracted: {data.stats.dives or 0}  ·  Bosses beaten: {data.stats.bosses or 0}`,
+		`Rift Shards: {data.shards or 0}  ·  start up to floor {data.diveCheckpoint or 1}`,
 	})
 	lines(right, "Total Bonuses", {
 		`Mining damage: {math.floor(Stats.damage(data) * 10 + 0.5) / 10} per hit (+{b.Mining}% creatures)`,

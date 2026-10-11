@@ -629,6 +629,36 @@ function DiveCtl.start()
 	State.onFx("DiveFloor", function(p)
 		task.wait(0.25)
 		fadeOut()
+		local data = State.data
+		if p.start and data and (data.stats.dives or 0) == 0 and not refs.tutorialShown then
+			refs.tutorialShown = true
+			task.spawn(function()
+				task.wait(2.6)
+				local steps = {
+					{ "MINE CRYSTALS", "Everything you collect is AT RISK until you get out." },
+					{ "EXTRACT = KEEP IT", "Walk into the green EXTRACT gate (behind you) to bank your haul." },
+					{ "DEEPER = RICHER", "The far gate leads deeper: better crystals - but red rings mean falling rocks!" },
+				}
+				local card = Theme.glass({ Name = "DiveTutorial", Size = UDim2.fromOffset(560, 96), Position = UDim2.new(0.5, 0, 1, -184), AnchorPoint = Vector2.new(0.5, 1), Color = Color3.fromRGB(40, 24, 70), Radius = 20, Parent = Hud.gui })
+				local title = Theme.text({ Size = UDim2.new(1, -40, 0, 34), Position = UDim2.fromOffset(20, 10), Text = "", TextColor3 = Color3.fromRGB(240, 200, 255), Stroke = 2.5, MaxSize = 30, Parent = card })
+				local body = Theme.text({ Size = UDim2.new(1, -40, 0, 40), Position = UDim2.fromOffset(20, 48), Text = "", TextWrapped = true, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 19, Parent = card })
+				local sc = new("UIScale", { Parent = card })
+				for i, st in steps do
+					if not player:GetAttribute("DiveRun") then
+						break
+					end
+					title.Text = `{i}/3  ·  {st[1]}`
+					body.Text = st[2]
+					sc.Scale = 0.6
+					Theme.tween(sc, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+					Sound.play("Click")
+					task.wait(5.5)
+				end
+				Theme.tween(sc, 0.25, { Scale = 0 })
+				task.wait(0.3)
+				card:Destroy()
+			end)
+		end
 		local sub = p.start and `{p.band}  ·  {p.time}s until it collapses` or `{p.band}  ·  crystals worth more!`
 		if p.layout == "hub" then
 			sub = "DEEPER hides in one of the side caves - find it!"
