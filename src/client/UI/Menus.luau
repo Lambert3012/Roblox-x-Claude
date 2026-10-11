@@ -54,7 +54,7 @@ local COLORS = {
 }
 
 -- shared UI state per menu (selected creature, tab...)
-local ui = { petTab = "Inventory", selected = nil :: string?, eggTab = "Shop", upgradeTab = "Upgrades" }
+local ui = { petTab = "Inventory", selected = nil :: string?, eggTab = "Shop", upgradeTab = "Upgrades", forgeTab = "Upgrades" }
 
 local function clear(f: Instance)
 	for _, c in f:GetChildren() do
@@ -770,7 +770,27 @@ builders.Forge = function(root, data)
 		"extract or lose them!",
 	}
 	Theme.text({ Size = UDim2.new(1, -20, 1, -200), Position = UDim2.fromOffset(10, 190), Text = table.concat(info, "\n"), TextColor3 = C.ink, Font = Theme.FONT_BODY, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, MaxSize = 16, Parent = left })
-	local right = Theme.panel({ Size = UDim2.new(0.64, -6, 1, 0), Position = UDim2.new(0.36, 6, 0, 0), Color = C.panel2, Radius = 14, StrokeWidth = 3, Parent = root })
+	local right = Theme.panel({ Size = UDim2.new(0.64, -6, 1, -48), Position = UDim2.new(0.36, 6, 0, 48), Color = C.panel2, Radius = 14, StrokeWidth = 3, Parent = root })
+	local tabBar = tabs(root, { "Upgrades", "Depth" }, ui.forgeTab, function(n)
+		ui.forgeTab = n
+		Menus.refresh()
+	end)
+	tabBar.Position = UDim2.new(0.36, 6, 0, 0)
+	tabBar.Size = UDim2.new(0.64, -6, 0, 42)
+	if ui.forgeTab == "Depth" then
+		-- one-time rewards for extracting from new depths
+		local list = scroll(right, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6), Theme.list(Enum.FillDirection.Vertical, 6))
+		for i, t in Dive.DEPTH_REWARDS do
+			local paid = i <= (data.depthPaid or 0)
+			local row = new("Frame", { Size = UDim2.new(1, -12, 0, 44), BackgroundColor3 = if paid then Color3.fromRGB(214, 244, 210) else C.panel, LayoutOrder = i, Parent = list })
+			Theme.corner(10).Parent = row
+			Theme.stroke(2, if t.creature then Color3.fromRGB(80, 200, 240) else C.stroke).Parent = row
+			Theme.text({ Size = UDim2.fromOffset(110, 30), Position = UDim2.fromOffset(10, 7), Text = `Floor {t.floor}`, TextColor3 = C.ink, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 22, Parent = row })
+			Theme.text({ Size = UDim2.new(1, -230, 0, 30), Position = UDim2.fromOffset(120, 7), Text = Dive.depthRewardText(t), TextColor3 = if t.creature then Color3.fromRGB(20, 140, 190) else Color3.fromRGB(120, 70, 190), Font = Theme.FONT_BODY, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 18, Parent = row })
+			Theme.text({ Size = UDim2.fromOffset(96, 30), Position = UDim2.new(1, -104, 0, 7), Text = if paid then "CLAIMED" else "LOCKED", TextColor3 = if paid then Color3.fromRGB(50, 140, 60) else C.grey, MaxSize = 18, Parent = row })
+		end
+		return
+	end
 	local holder = new("Frame", { Size = UDim2.new(1, -20, 1, -20), Position = UDim2.fromOffset(10, 10), BackgroundTransparency = 1, Parent = right })
 	Theme.list(Enum.FillDirection.Vertical, 6).Parent = holder
 	for i, u in Dive.UPGRADES do

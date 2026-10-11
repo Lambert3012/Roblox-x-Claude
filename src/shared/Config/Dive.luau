@@ -237,6 +237,30 @@ function Dive.dailyBest(data: any, day: number): number
 	return if r and r.day == day then r.best else 0
 end
 
+-- Depth rewards: paid once, the first time you EXTRACT from that floor or deeper. Creatures are
+-- always shiny - the deepest divers walk around with the rarest recolors.
+export type DepthReward = { floor: number, shards: number, egg: string?, creature: string? }
+Dive.DEPTH_REWARDS = {
+	{ floor = 3, shards = 3 },
+	{ floor = 5, shards = 5, egg = "Rift" },
+	{ floor = 8, shards = 8 },
+	{ floor = 10, shards = 12, egg = "RareRift" },
+	{ floor = 13, shards = 15 },
+	{ floor = 15, shards = 20, creature = "Voidfang" },
+	{ floor = 20, shards = 30, creature = "Starweaver" },
+	{ floor = 25, shards = 50, creature = "Riftwhale" },
+} :: { DepthReward }
+function Dive.depthRewardText(r: DepthReward): string
+	local parts = { `{r.shards} Shards` }
+	if r.egg then
+		table.insert(parts, if r.egg == "RareRift" then "Rare Rift Egg" else "Rift Egg")
+	end
+	if r.creature then
+		table.insert(parts, `SHINY {r.creature}`)
+	end
+	return table.concat(parts, " + ")
+end
+
 -- Room features
 Dive.CHASM_CHANCE = 0.4 -- a trench with narrow bridges across one tunnel (floor 2+)
 Dive.FALL_DAMAGE = 0.25 -- of max health when you drop into a chasm

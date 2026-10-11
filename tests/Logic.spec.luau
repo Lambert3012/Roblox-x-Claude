@@ -344,4 +344,17 @@ return function(t: any)
 		t.eq(Stats.setLevel(d, meadow), 2)
 		t.eq(Stats.petBonuses(d).Sell, sellBefore + meadow.bonuses.Sell * 2)
 	end)
+
+	t.test("depth rewards: rising floors, real creatures, saved index clamped", function()
+		local Dive = require(Shared.Config.Dive)
+		local last = 0
+		for _, r in Dive.DEPTH_REWARDS do
+			t.ok(r.floor > last, "floors rise")
+			last = r.floor
+			t.ok(r.creature == nil or Creatures.ById[r.creature] ~= nil, "creature exists")
+			t.ok(r.egg == nil or Creatures.Eggs[r.egg] ~= nil, "egg exists")
+		end
+		t.eq(Schema.migrate({ depthPaid = 99 }).depthPaid, #Dive.DEPTH_REWARDS)
+		t.eq(Schema.migrate({}).depthPaid, 0)
+	end)
 end

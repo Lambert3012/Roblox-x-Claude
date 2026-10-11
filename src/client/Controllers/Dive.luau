@@ -695,6 +695,15 @@ local function showSummary(p: any, won: boolean)
 	local accent = if won then Color3.fromRGB(70, 200, 110) else Color3.fromRGB(220, 60, 80)
 	local holder = new("Frame", { Name = "DiveSummary", Size = UDim2.fromOffset(600, 400), Position = UDim2.fromScale(0.5, 0.52), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 25, Parent = Hud.overlay })
 	local sc = new("UIScale", { Scale = 0.3, Parent = holder })
+	-- a hatch reveal (depth reward creature) plays first; the summary pops in after it
+	local hatchOverlay = Hud.overlay:FindFirstChild("HatchOverlay") :: GuiObject?
+	if hatchOverlay and hatchOverlay.Visible then
+		holder.Visible = false
+		while hatchOverlay.Visible and holder.Parent do
+			task.wait(0.1)
+		end
+		holder.Visible = true
+	end
 	Theme.tween(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 	local card = Theme.glass({ Size = UDim2.fromScale(1, 1), Color = Color3.fromRGB(34, 20, 60), Radius = 26, Parent = holder })
 	card.BackgroundTransparency = 0.03
@@ -731,7 +740,7 @@ local function showSummary(p: any, won: boolean)
 		end
 		if won then
 			local bonus = math.floor(((p.bonus or 1) - 1) * 100 + 0.5)
-			if bonus > 0 then
+			if bonus > 0 and target > 0 then
 				task.wait(0.25)
 				detail.Text = `+{bonus}% depth bonus`
 				detail.TextColor3 = Color3.fromRGB(150, 255, 170)
@@ -771,8 +780,30 @@ local function showSummary(p: any, won: boolean)
 	if eggs > 0 then
 		chip("egg", `{eggs} Rift Egg{if eggs > 1 then "s" else ""}`, 1)
 	end
-	if (p.shards or 0) > 0 then
-		chip("gem", `{p.shards} Shard{if p.shards > 1 then "s" else ""}`, 2)
+	local shardTotal = p.shards or 0
+	for _, d in p.depth or {} do
+		shardTotal += d.shards or 0
+	end
+	if shardTotal > 0 then
+		chip("gem", `{shardTotal} Shard{if shardTotal > 1 then "s" else ""}`, 2)
+	end
+	-- depth rewards just earned, or what the next record pays
+	if won and p.depth and #p.depth > 0 then
+		-- every depth tier reached at once: shards are in the chip above, list eggs + creatures here
+		local extras = {}
+		for _, d in p.depth do
+			if d.egg then
+				table.insert(extras, if d.egg == "RareRift" then "Rare Rift Egg" else "Rift Egg")
+			end
+			if d.creature then
+				table.insert(extras, `SHINY {d.creature}`)
+			end
+		end
+		local top = p.depth[#p.depth].floor
+		local label = if #p.depth > 1 then `{#p.depth} DEPTH REWARDS (to floor {top})` else `DEPTH REWARD (floor {top})`
+		Theme.text({ Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(20, 280), Text = if #extras > 0 then `{label}: {table.concat(extras, " + ")}` else label, TextColor3 = GOLD, Stroke = 2, MaxSize = 20, Parent = card })
+	elseif won and p.nextDepth then
+		Theme.text({ Size = UDim2.new(1, -40, 0, 24), Position = UDim2.fromOffset(20, 282), Text = `Next depth reward - extract from floor {p.nextDepth.floor}: {p.nextDepth.text}`, TextColor3 = Color3.fromRGB(200, 185, 230), Font = Theme.FONT_BODY, Stroke = 1.5, MaxSize = 17, Parent = card })
 	end
 	-- buttons
 	local function close()
@@ -1096,7 +1127,7 @@ function DiveCtl.start()
 			eggs += n
 		end
 		local _ = eggs
-		showSummary(p, true)
+		task.spawn(showSummary, p, true)
 		Hud.flyCoins(math.clamp(math.floor(p.coins / 200), 6, 16))
 		Sound.play("Deliver")
 		local d = p.daily
@@ -1112,7 +1143,7 @@ function DiveCtl.start()
 		end
 	end)
 	State.onFx("DiveLost", function(p)
-		showSummary(p, false)
+		task.spawn(showSummary, p, false)
 		flashVignette(1)
 		shake(1.4, 0.6)
 		refs.fade.Visible = false

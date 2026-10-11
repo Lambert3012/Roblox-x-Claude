@@ -23,6 +23,7 @@ local CrystalService = require(script.Parent.CrystalService)
 local IslandService = require(script.Parent.IslandService)
 local DiveRoom = require(script.Parent.DiveRoom)
 local DiveMobs = require(script.Parent.DiveMobs)
+local PetService = require(script.Parent.PetService)
 
 local DiveService = {}
 
@@ -285,6 +286,8 @@ local function leave(player: Player, reason: string)
 		local stored = {}
 		local daily: any = nil
 		local prevBest = 0
+		local depth = {}
+		local nextDepth: any = nil
 		PlayerData.mutate(player, function(data)
 			prevBest = data.stats.diveBest or 0
 			Progress.addCoins(data, coins)
@@ -328,8 +331,26 @@ local function leave(player: Player, reason: string)
 				end
 				Progress.bump(data, "dailyRifts", 1)
 			end
+			-- depth rewards: once each, the first time you extract from that deep
+			for i, t in Dive.DEPTH_REWARDS do
+				if i > data.depthPaid and run.floor >= t.floor then
+					data.depthPaid = i
+					data.shards += t.shards
+					Progress.bump(data, "shardsEarned", t.shards)
+					if t.egg and total < Economy.MAX_STORED_EGGS then
+						data.eggs[t.egg] = (data.eggs[t.egg] or 0) + 1
+						total += 1
+					end
+					if t.creature then
+						PetService.giveCreature(player, data, t.creature, true)
+					end
+					table.insert(depth, { floor = t.floor, shards = t.shards, egg = t.egg, creature = t.creature })
+				end
+			end
+			local nt = Dive.DEPTH_REWARDS[data.depthPaid + 1]
+			nextDepth = nt and { floor = nt.floor, text = Dive.depthRewardText(nt) }
 		end)
-		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor, start = run.startFloor, best = prevBest, shards = shards, daily = daily })
+		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor, start = run.startFloor, best = prevBest, shards = shards, daily = daily, depth = depth, nextDepth = nextDepth })
 		sendOut(player)
 	elseif reason ~= "quit" then
 		-- Haul Insurance pays out a share of the lost coins

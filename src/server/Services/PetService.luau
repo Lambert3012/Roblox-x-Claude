@@ -192,7 +192,7 @@ end
 -- Gives a specific creature (rewards). Call inside PlayerData.mutate. Equips it right away when it is
 -- stronger than the weakest equipped one, and plays the hatch reveal from a Rift egg.
 -- Returns the new uid, or nil when the creature inventory is full.
-function PetService.giveCreature(player: Player, data: any, id: string): string?
+function PetService.giveCreature(player: Player, data: any, id: string, shiny: boolean?): string?
 	if Stats.countPets(data) >= Economy.PET_INVENTORY_CAP then
 		return nil
 	end
@@ -200,7 +200,12 @@ function PetService.giveCreature(player: Player, data: any, id: string): string?
 	local isNew = not data.discovered[id]
 	data.discovered[id] = true
 	local uid = newPet(data, id)
-	local power = Creatures.power(id, false)
+	if shiny then
+		data.pets[uid].shiny = true
+		data.shinyDex[id] = true
+		Progress.bump(data, "shinies", 1)
+	end
+	local power = Stats.petPower(data.pets[uid])
 	if #data.equipped < Stats.petSlots(data) then
 		table.insert(data.equipped, uid)
 	else
@@ -216,7 +221,7 @@ function PetService.giveCreature(player: Player, data: any, id: string): string?
 			data.equipped[weakest] = uid
 		end
 	end
-	PlayerData.fx(player, "Hatch", { egg = "Rift", results = { { uid = uid, id = id, new = isNew } }, quick = false })
+	PlayerData.fx(player, "Hatch", { egg = "Rift", results = { { uid = uid, id = id, new = isNew, shiny = shiny or nil } }, quick = false })
 	announceSets(player, setsBefore, data)
 	return uid
 end

@@ -489,7 +489,12 @@ local function shinify(m: Model)
 				-- grey / white parts have no hue to rotate: they turn icy blue instead
 				d.Color = Color3.fromHSV(0.55, 0.32 + s, math.max(v, 0.35))
 			else
-				d.Color = Color3.fromHSV((h + CreatureVisual.SHINY_HUE) % 1, math.min(1, s * 1.15 + 0.08), v)
+				-- dark yellows read as olive mud: those slide on to teal; dark bodies get lifted
+				local nh = (h + CreatureVisual.SHINY_HUE) % 1
+				if nh > 0.07 and nh < 0.22 and v < 0.7 then
+					nh = (nh + 0.28) % 1
+				end
+				d.Color = Color3.fromHSV(nh, math.min(1, s * 1.15 + 0.08), math.clamp(v * 1.1 + 0.12, 0.45, 1))
 			end
 		end
 	end

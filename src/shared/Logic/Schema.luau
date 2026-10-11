@@ -47,6 +47,7 @@ function Schema.default(): any
 		diveUpg = {}, -- Rift Forge upgrade levels by id
 		diveDaily = false, -- the pad starts the Daily Rift instead of a normal dive
 		dailyRift = { day = -1, best = 0, paid = 0 }, -- today's best extraction floor + reward tiers paid
+		depthPaid = 0, -- Dive.DEPTH_REWARDS paid so far
 	}
 end
 
@@ -219,6 +220,7 @@ function Schema.migrate(raw: any): any
 	local dr = map(raw.dailyRift)
 	d.dailyRift = { day = math.floor(num(dr.day, -1, -1)), best = math.floor(num(dr.best, 0, 0, 1000)), paid = math.floor(num(dr.paid, 0, 0, 10)) }
 	local Dive = require(Shared.Config.Dive)
+	d.depthPaid = math.floor(num(raw.depthPaid, 0, 0, #Dive.DEPTH_REWARDS))
 	for _, u in Dive.UPGRADES do
 		local lvl = math.floor(num(map(raw.diveUpg)[u.id], 0, 0, #u.costs))
 		if lvl > 0 then
