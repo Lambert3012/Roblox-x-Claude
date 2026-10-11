@@ -59,6 +59,14 @@ local function buildHud()
 	refs.hint = Theme.text({ Size = UDim2.fromOffset(620, 26), Position = UDim2.new(0.5, 0, 0, 128), AnchorPoint = Vector2.new(0.5, 0), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 20, Parent = gui })
 	refs.hint.Visible = false
 
+	-- boss bar under the dive panel
+	local boss = Theme.glass({ Name = "DiveBoss", Size = UDim2.fromOffset(520, 62), Position = UDim2.new(0.5, 0, 0, 160), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(110, 24, 40), Radius = 20, Parent = gui })
+	boss.Visible = false
+	Theme.icon("rebirth", UDim2.fromOffset(56, 56), boss, { Position = UDim2.fromOffset(-14, 2), ZIndex = 3 })
+	refs.bossName = Theme.text({ Size = UDim2.new(1, -70, 0, 24), Position = UDim2.fromOffset(52, 5), Text = "", TextColor3 = Color3.fromRGB(255, 170, 180), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.5, MaxSize = 22, Parent = boss })
+	refs.bossFill = Theme.bar(boss, UDim2.new(1, -70, 0, 20), UDim2.fromOffset(52, 33), Color3.fromRGB(255, 70, 100), Color3.fromRGB(190, 30, 80))
+	refs.boss = boss
+
 	-- lobby countdown (big, center)
 	refs.lobby = Theme.text({ Size = UDim2.fromOffset(700, 70), Position = UDim2.fromScale(0.5, 0.28), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", TextColor3 = Color3.fromRGB(240, 190, 255), Stroke = 4, MaxSize = 60, Parent = gui })
 	refs.lobbySub = Theme.text({ Size = UDim2.fromOffset(700, 30), Position = UDim2.fromScale(0.5, 0.28) + UDim2.fromOffset(0, 50), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 22, Parent = gui })
@@ -155,7 +163,13 @@ local function updateHud(dt: number)
 	local now = workspace:GetServerTimeNow()
 	refs.panel.Visible = run ~= nil
 	refs.hint.Visible = run ~= nil
-	Hud.setToastTop(run and 160 or 16)
+	local bossName = player:GetAttribute("DiveBoss")
+	refs.boss.Visible = run ~= nil and bossName ~= nil
+	if refs.boss.Visible then
+		refs.bossName.Text = string.upper(bossName)
+		refs.bossFill.Size = UDim2.fromScale(math.clamp(player:GetAttribute("DiveBossHP") or 0, 0, 1), 1)
+	end
+	Hud.setToastTop(run and (refs.boss.Visible and 232 or 160) or 16)
 	Hud.setBannerY(run and 0.3 or 0.17)
 	local danger = 0
 	if not run and lastFloor ~= 0 then
@@ -196,6 +210,9 @@ local function updateHud(dt: number)
 		elseif collapsing then
 			refs.hint.Text = "THE CAVE IS COLLAPSING! Pick a gate NOW!"
 			refs.hint.TextColor3 = DANGER
+		elseif bossName then
+			refs.hint.Text = "Defeat the boss to unseal DEEPER  ·  or EXTRACT with your haul"
+			refs.hint.TextColor3 = Color3.fromRGB(255, 190, 200)
 		else
 			refs.hint.Text = "Mine crystals!  EXTRACT = keep your haul  ·  DEEPER = richer floor"
 			refs.hint.TextColor3 = C.white
@@ -236,8 +253,8 @@ end
 
 -- Rocks -----------------------------------------------------------------------------------------
 
-local function warnRing(pos: Vector3, r: number, dur: number)
-	local ring = new("Part", { Name = "RockWarn", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, r * 2, r * 2), CFrame = CFrame.new(pos + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = DANGER, Material = Enum.Material.Neon, Transparency = 0.75, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+local function warnRing(pos: Vector3, r: number, dur: number, color: Color3?)
+	local ring = new("Part", { Name = "RockWarn", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, r * 2, r * 2), CFrame = CFrame.new(pos + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = color or DANGER, Material = Enum.Material.Neon, Transparency = 0.75, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
 	local inner = new("Part", { Name = "RockWarnFill", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 0.4, 0.4), CFrame = ring.CFrame, Color = Color3.fromRGB(255, 140, 90), Material = Enum.Material.Neon, Transparency = 0.45, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
 	Theme.tween(inner, dur, { Size = Vector3.new(0.14, r * 2, r * 2) }, Enum.EasingStyle.Linear)
 	Theme.tween(ring, dur, { Transparency = 0.35 }, Enum.EasingStyle.Linear)
@@ -319,6 +336,101 @@ local function dropRock(pos: Vector3, impactAt: number, r: number, floor: number
 	end)
 end
 
+-- Monsters + boss --------------------------------------------------------------------------------
+
+local function modelById(id: number): Model?
+	for _, m in game:GetService("CollectionService"):GetTagged("Crystal") do
+		if m:GetAttribute("CrystalId") == id then
+			return m :: Model
+		end
+	end
+	return nil
+end
+
+-- the monster flashes red right before it bites
+local function windup(id: number)
+	local m = modelById(id)
+	if not m then
+		return
+	end
+	local hl = m:FindFirstChild("Windup") :: Highlight?
+	if not hl then
+		hl = new("Highlight", { Name = "Windup", FillColor = DANGER, OutlineColor = Color3.fromRGB(255, 220, 220), DepthMode = Enum.HighlightDepthMode.Occluded, Parent = m })
+	end
+	assert(hl, "windup highlight")
+	hl.FillTransparency = 0.2
+	hl.OutlineTransparency = 0
+	Theme.tween(hl, 0.5, { FillTransparency = 1, OutlineTransparency = 1 })
+end
+
+local function groundAt(pos: Vector3): Vector3
+	local hit = workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -24, 0), groundParams)
+	return hit and hit.Position or pos
+end
+
+-- spitter orb: glowing ball arcs from the monster onto a warning ring
+local function spit(from: Vector3, to: Vector3, at: number, r: number)
+	to = groundAt(to)
+	local dur = math.max(0.25, at - workspace:GetServerTimeNow())
+	warnRing(to, r, dur, Color3.fromRGB(220, 80, 255))
+	local orb = new("Part", { Name = "SpitOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), Color = Color3.fromRGB(230, 90, 255), Material = Enum.Material.Neon, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+	new("PointLight", { Color = Color3.fromRGB(230, 90, 255), Range = 10, Brightness = 2, Parent = orb })
+	new("ParticleEmitter", { Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(Color3.fromRGB(240, 140, 255)), LightEmission = 1, Size = NumberSequence.new(0.6, 0), Lifetime = NumberRange.new(0.3, 0.5), Rate = 40, Speed = NumberRange.new(0, 1), Parent = orb })
+	task.spawn(function()
+		local t0 = os.clock()
+		local peak = math.max(from.Y, to.Y) + 8
+		while os.clock() - t0 < dur do
+			local t = (os.clock() - t0) / dur
+			local p = from:Lerp(to, t)
+			local y = (1 - t) * (1 - t) * from.Y + 2 * (1 - t) * t * peak + t * t * to.Y
+			orb.CFrame = CFrame.new(p.X, y, p.Z)
+			RunService.RenderStepped:Wait()
+		end
+		orb.CFrame = CFrame.new(to + Vector3.new(0, 0.8, 0))
+		Theme.tween(orb, 0.25, { Size = Vector3.new(r * 2, r * 2, r * 2), Transparency = 1 })
+		Sound.play("Hit")
+		task.wait(0.3)
+		orb:Destroy()
+	end)
+end
+
+-- boss slam: big ring, then a shockwave + dust + shake on impact
+local function slam(pos: Vector3, r: number, at: number)
+	pos = groundAt(pos)
+	local dur = math.max(0.3, at - workspace:GetServerTimeNow())
+	warnRing(pos, r, dur)
+	task.delay(dur, function()
+		local wave = new("Part", { Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 2, 2), CFrame = CFrame.new(pos + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(255, 120, 140), Material = Enum.Material.Neon, Transparency = 0.2, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+		Theme.tween(wave, 0.45, { Size = Vector3.new(0.4, r * 2.3, r * 2.3), Transparency = 1 }, Enum.EasingStyle.Quad)
+		task.delay(0.5, function()
+			wave:Destroy()
+		end)
+		for k = 1, 6 do
+			local a = k / 6 * math.pi * 2
+			debris(pos + Vector3.new(math.cos(a), 0, math.sin(a)) * r * 0.5, Color3.fromRGB(80, 70, 90))
+		end
+		Sound.play("Break")
+		local cam = workspace.CurrentCamera
+		local dist = (cam.CFrame.Position - pos).Magnitude
+		shake(1.4 * math.clamp(1 - dist / 70, 0.2, 1), 0.45)
+	end)
+end
+
+-- boss charge: a glowing lane on the floor shows where it will run
+local function chargeLane(from: Vector3, dir: Vector3, len: number, width: number, at: number)
+	from = groundAt(from)
+	local dur = math.max(0.3, at - workspace:GetServerTimeNow())
+	local cf = CFrame.lookAt(from, from + dir) * CFrame.new(0, 0.3, -len / 2)
+	local lane = new("Part", { Name = "ChargeLane", Size = Vector3.new(width, 0.12, len), CFrame = cf, Color = DANGER, Material = Enum.Material.Neon, Transparency = 0.75, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+	local fill = new("Part", { Name = "ChargeFill", Size = Vector3.new(width, 0.14, 0.4), CFrame = CFrame.lookAt(from, from + dir) * CFrame.new(0, 0.32, -0.2), Color = Color3.fromRGB(255, 160, 120), Material = Enum.Material.Neon, Transparency = 0.4, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+	Theme.tween(fill, dur, { Size = Vector3.new(width, 0.14, len), CFrame = cf * CFrame.new(0, 0.02, 0) }, Enum.EasingStyle.Linear)
+	Theme.tween(lane, dur, { Transparency = 0.4 }, Enum.EasingStyle.Linear)
+	task.delay(dur + 0.6, function()
+		lane:Destroy()
+		fill:Destroy()
+	end)
+end
+
 -- Transitions + results -------------------------------------------------------------------------
 
 local function fadeIn(title: string, sub: string)
@@ -344,6 +456,7 @@ end
 local REASON = {
 	collapse = { "THE CAVE COLLAPSED!", "You were too slow" },
 	crushed = { "CRUSHED!", "A rock knocked you out" },
+	slain = { "KNOCKED OUT!", "The rift monsters got you" },
 	left = { "YOU LEFT THE DIVE", "The haul stayed behind" },
 }
 
@@ -391,6 +504,36 @@ function DiveCtl.start()
 		flashVignette(0.8)
 		shake(1.1, 0.3)
 		Sound.play("Crit")
+	end)
+	State.onFx("MobWindup", function(p)
+		windup(p.id)
+	end)
+	State.onFx("DiveSpit", function(p)
+		spit(p.from, p.pos, p.at, p.r)
+	end)
+	State.onFx("DiveSlam", function(p)
+		windup(p.id)
+		slam(p.pos, p.r, p.at)
+	end)
+	State.onFx("DiveCharge", function(p)
+		windup(p.id)
+		chargeLane(p.from, p.dir, p.len, p.width, p.at)
+	end)
+	State.onFx("DiveBossRoar", function(p)
+		windup(p.id)
+		shake(0.8, 0.6)
+		Sound.play("RiftStart")
+	end)
+	State.onFx("DiveBossSpawn", function(p)
+		task.wait(1.2) -- after the floor banner
+		Hud.banner("BOSS FLOOR!", `{p.name} guards the way down`, Color3.fromRGB(200, 40, 70), "rebirth")
+		shake(0.6, 0.8)
+	end)
+	State.onFx("DiveBossDown", function(p)
+		Hud.banner("BOSS DEFEATED!", `+{Theme.fmt(p.coins)} coins  ·  +1 {p.egg == "RareRift" and "Rare Rift Egg" or "Rift Egg"}  ·  DEEPER is open!`, Color3.fromRGB(240, 170, 40), "star")
+		Hud.flyCoins(14)
+		Sound.play("LevelUp")
+		shake(1, 0.5)
 	end)
 	State.onFx("DiveReady", function(p)
 		if not p.me then

@@ -72,14 +72,14 @@ local function findTarget(preferMouse: boolean): Model?
 		local hit = mouse.Target
 		local m = hit and hit.Name == "Hitbox" and hit.Parent
 		if m and m:IsA("Model") and CollectionService:HasTag(m, "Crystal") then
-			if ((m :: Model):GetPivot().Position - r.Position).Magnitude <= (m:GetAttribute("Kind") == "Titan" and 26 or RANGE) then
+			if ((m :: Model):GetPivot().Position - r.Position).Magnitude <= (m:GetAttribute("Range") or (m:GetAttribute("Kind") == "Titan" and 26 or RANGE)) then
 				return m :: Model
 			end
 		end
 	end
 	local best, bd = nil, math.huge
 	for _, m in CollectionService:GetTagged("Crystal") do
-		local range = m:GetAttribute("Kind") == "Titan" and 26 or RANGE
+		local range = m:GetAttribute("Range") or (m:GetAttribute("Kind") == "Titan" and 26 or RANGE)
 		local d = ((m :: Model):GetPivot().Position - r.Position).Magnitude
 		if d < range and d - range < bd then
 			best, bd = m :: Model, d - range
@@ -246,7 +246,7 @@ local function punch(model: Model, big: boolean)
 	h.FillTransparency = 0.25
 	h.OutlineTransparency = 0.2
 	Theme.tween(h, 0.18, { FillTransparency = 1, OutlineTransparency = 1 })
-	if model:GetAttribute("Punching") then
+	if model:GetAttribute("Punching") or model:GetAttribute("Mob") then
 		return
 	end
 	model:SetAttribute("Punching", true)
@@ -367,7 +367,7 @@ end
 
 local function shake(model: Model)
 	local base = model:GetPivot()
-	if model:GetAttribute("Shaking") then
+	if model:GetAttribute("Shaking") or model:GetAttribute("Mob") then
 		return
 	end
 	model:SetAttribute("Shaking", true)

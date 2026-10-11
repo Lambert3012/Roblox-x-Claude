@@ -21,6 +21,7 @@ local Guard = require(script.Parent.Guard)
 local CrystalService = require(script.Parent.CrystalService)
 local IslandService = require(script.Parent.IslandService)
 local DiveRoom = require(script.Parent.DiveRoom)
+local DiveMobs = require(script.Parent.DiveMobs)
 
 local DiveService = {}
 
@@ -37,6 +38,8 @@ type Run = {
 	room: DiveRoom.Room?,
 	endsAt: number, -- os.clock()
 	busy: boolean, -- floor transition in progress
+	boss: any?, -- boss record (CrystalService) on boss floors
+	lastHit: { [Player]: string }, -- what hurt each diver last (death message)
 }
 
 local runs: { [number]: Run } = {}
@@ -76,7 +79,7 @@ end
 
 local function setAttrs(player: Player, run: Run?)
 	if not run then
-		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveReady", "DiveParty" } do
+		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP" } do
 			player:SetAttribute(a, nil)
 		end
 		return
@@ -97,6 +100,22 @@ local function setAttrs(player: Player, run: Run?)
 		n += 1
 	end
 	player:SetAttribute("DiveParty", n)
+	local boss = run.boss
+	player:SetAttribute("DiveBoss", boss and boss.alive and Dive.boss(run.floor).name or nil)
+	player:SetAttribute("DiveBossHP", boss and boss.alive and math.clamp(boss.hp / boss.maxHp, 0, 1) or nil)
+end
+
+-- Damage from rocks / monsters. Divers waiting at DEEPER are safe.
+local function hurt(run: Run, p: Player, dmg: number, kind: string)
+	if run.ready[p] or not run.players[p] then
+		return
+	end
+	local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+	if hum and hum.Health > 0 then
+		run.lastHit[p] = kind
+		hum:TakeDamage(dmg)
+		PlayerData.fx(p, "DiveHurt", { hp = hum.Health, kind = kind })
+	end
 end
 
 local function exitCFrame(i: number?): CFrame
@@ -125,6 +144,7 @@ local function leave(player: Player, reason: string)
 	playerRun[player] = nil
 	run.players[player] = nil
 	run.ready[player] = nil
+	run.lastHit[player] = nil
 	run.haul[player] = nil
 	setAttrs(player, nil)
 	local root = Guard.root(player)
@@ -195,7 +215,7 @@ local function partyDps(run: Run): number
 	return math.max(dps, 1)
 end
 
-local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any)
+local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any, valueMul: number?)
 	if run.floor ~= floor then
 		return
 	end
@@ -215,7 +235,7 @@ local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any)
 		end
 		local h = run.haul[player]
 		local pets = Stats.petBonuses(data)
-		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
+		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * (valueMul or 1) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
 		h.coins += coins
 		local egg: string? = nil
 		if share >= 0.3 then
@@ -235,6 +255,80 @@ local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any)
 	end
 end
 
+-- Boss down: every diver still in the run gets the full prize (it is a team fight), DEEPER opens.
+local function onBossDown(run: Run, floor: number)
+	if run.floor ~= floor then
+		return
+	end
+	run.boss = nil
+	local egg = floor >= 10 and "RareRift" or "Rift"
+	for p in run.players do
+		local data = PlayerData.get(p)
+		local h = run.haul[p]
+		if data and h then
+			local pets = Stats.petBonuses(data)
+			local coins = math.floor(Dive.crystalValue(floor, true) * 6 * zoneScale(data) * (1 + pets.Sell / 100))
+			h.coins += coins
+			h.eggs[egg] = (h.eggs[egg] or 0) + 1
+			PlayerData.mutate(p, function(d)
+				Progress.bump(d, "bosses", 1)
+				Progress.addXp(d, 60 * floor)
+				Progress.petXp(p, d, d.equipped, 40 * floor)
+			end)
+			PlayerData.fx(p, "DiveBossDown", { name = Dive.boss(floor).name, coins = coins, egg = egg, total = h.coins })
+		end
+		setAttrs(p, run)
+	end
+	local room = run.room
+	local gate = room and room.folder:FindFirstChild("DeeperGate")
+	local seal = gate and gate:FindFirstChild("Seal")
+	if seal then
+		seal:Destroy()
+	end
+end
+
+local function spawnMobs(run: Run)
+	local room = run.room :: DiveRoom.Room
+	local floor = run.floor
+	local token = run.token
+	local ctx: DiveMobs.Ctx = {
+		run = run.id,
+		floor = floor,
+		zone = Dive.band(floor).zone,
+		origin = run.origin,
+		folder = room.folder,
+		divers = function()
+			local list = {}
+			for p in run.players do
+				if not run.ready[p] then
+					table.insert(list, p)
+				end
+			end
+			return list
+		end,
+		hurt = function(p: Player, dmg: number, kind: string)
+			hurt(run, p, dmg, kind)
+		end,
+		fx = function(kind: string, payload: any)
+			fxRun(run, kind, payload)
+		end,
+		onKill = function(rec: any, kind: string)
+			if kind == "Boss" then
+				onBossDown(run, floor)
+			else
+				onCrystalBreak(run, floor, false, rec, kind == "Hound" and 2.2 or 1.3)
+			end
+		end,
+		alive = function()
+			return run.token == token and runs[run.id] ~= nil
+		end,
+	}
+	run.boss = DiveMobs.spawnFloor(ctx, room.mobSpots, room.bossSpot, partyDps(run))
+	if run.boss then
+		fxRun(run, "DiveBossSpawn", { name = Dive.boss(floor).name, floor = floor })
+	end
+end
+
 local function spawnCrystals(run: Run)
 	local room = run.room :: DiveRoom.Room
 	local floor = run.floor
@@ -243,7 +337,7 @@ local function spawnCrystals(run: Run)
 	for _ in run.players do
 		n += 1
 	end
-	local want = Dive.crystalCount(floor, n)
+	local want = Dive.isBossFloor(floor) and 6 or Dive.crystalCount(floor, n)
 	local dps = partyDps(run)
 	local folder = room.folder:FindFirstChild("Crystals") or Instance.new("Folder")
 	folder.Name = "Crystals"
@@ -268,8 +362,8 @@ local function rockLoop(run: Run, token: number)
 		local left = run.endsAt - now()
 		local collapsing = left <= Dive.COLLAPSE_WARNING
 		task.wait(Dive.rockInterval(floor) * (collapsing and 0.55 or 1) * rng:NextNumber(0.8, 1.2))
-		if run.token ~= token or run.busy then
-			continue
+		if run.token ~= token or run.busy or (Dive.isBossFloor(floor) and not collapsing) then
+			continue -- boss floors: the boss brings its own rocks
 		end
 		local room = run.room
 		if not room then
@@ -309,11 +403,7 @@ local function rockLoop(run: Run, token: number)
 				for _, t in targets do
 					local d = Vector3.new(root.Position.X - t.X, 0, root.Position.Z - t.Z).Magnitude
 					if d <= Dive.ROCK_RADIUS and math.abs(root.Position.Y - run.origin.Y) < 14 then
-						local hum = (p.Character :: Model):FindFirstChildOfClass("Humanoid")
-						if hum then
-							hum:TakeDamage(Dive.rockDamage(floor))
-							PlayerData.fx(p, "DiveHurt", { hp = hum.Health })
-						end
+						hurt(run, p, Dive.rockDamage(floor), "rock")
 						break
 					end
 				end
@@ -335,7 +425,9 @@ end
 
 local function buildFloor(run: Run)
 	run.token += 1
+	DiveMobs.clear(run.id)
 	CrystalService.clearDive(run.id)
+	run.boss = nil
 	local old = run.room
 	run.room = DiveRoom.build(run.origin, run.floor, rng:NextInteger(1, 1e9), divesFolder:FindFirstChild("Run" .. run.id) :: Instance)
 	if old then
@@ -343,6 +435,7 @@ local function buildFloor(run: Run)
 		old.folder:Destroy()
 	end
 	spawnCrystals(run)
+	spawnMobs(run)
 	run.ready = {}
 	run.endsAt = now() + Dive.floorTime(run.floor)
 	task.spawn(rockLoop, run, run.token)
@@ -386,6 +479,7 @@ endRun = function(run: Run)
 	for _, p in members(run) do
 		leave(p, "quit")
 	end
+	DiveMobs.clear(run.id)
 	CrystalService.clearDive(run.id)
 	DiveRoom.clear(run.origin, divesFolder:FindFirstChild("Run" .. run.id))
 	slotsUsed[run.slot] = nil
@@ -419,6 +513,8 @@ local function startRun(party: { Player }): boolean
 		room = nil,
 		endsAt = 0,
 		busy = true,
+		boss = nil,
+		lastHit = {},
 	}
 	runs[run.id] = run
 	local f = Instance.new("Folder")
@@ -472,6 +568,10 @@ local function tick()
 			end
 			if (root.Position - (room.extract + Vector3.new(0, 4, 0))).Magnitude < GATE_RANGE then
 				leave(p, "extract")
+			elseif not run.ready[p] and run.boss and run.boss.alive and (root.Position - (room.deeper + Vector3.new(0, 4, 0))).Magnitude < GATE_RANGE + 2 then
+				if Guard.rate(p, "diveSealed", 2) then
+					PlayerData.toast(p, "DEEPER is sealed - defeat the boss first!", "bad")
+				end
 			elseif not run.ready[p] and (root.Position - (room.deeper + Vector3.new(0, 4, 0))).Magnitude < GATE_RANGE then
 				run.ready[p] = true
 				setAttrs(p, run)
@@ -482,6 +582,11 @@ local function tick()
 		end
 		if not runs[run.id] or run.busy then
 			continue
+		end
+		if run.boss then
+			for p in run.players do
+				p:SetAttribute("DiveBossHP", run.boss.alive and math.clamp(run.boss.hp / run.boss.maxHp, 0, 1) or nil)
+			end
 		end
 		local waiting, open = 0, 0
 		for p in run.players do
@@ -559,8 +664,9 @@ function DiveService.start()
 		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
 		if hum then
 			hum.Died:Connect(function()
-				if playerRun[p] then
-					leave(p, "crushed")
+				local run = playerRun[p]
+				if run then
+					leave(p, (run.lastHit[p] or "rock") == "rock" and "crushed" or "slain")
 				end
 			end)
 		end

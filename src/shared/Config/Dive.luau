@@ -12,7 +12,7 @@ Dive.SLOTS = 6 -- dives that can run at the same time (each gets its own cave fa
 
 -- time per floor; deeper floors give a little more because the caves get bigger
 function Dive.floorTime(floor: number): number
-	return 60 + math.min(floor, 10) * 3
+	return 60 + math.min(floor, 10) * 3 + (Dive.isBossFloor(floor) and Dive.BOSS_EXTRA_TIME or 0)
 end
 
 -- crystals per floor
@@ -61,6 +61,51 @@ function Dive.rocksPerWave(floor: number): number
 end
 -- the last seconds of a floor: the cave really comes down
 Dive.COLLAPSE_WARNING = 15
+
+-- Rift monsters: corrupted creatures built from the creature kit. hp = seconds of the party's base dps.
+export type MobDef = { body: string, height: number, speed: number, hp: number, kind: string, from: number, reach: number? }
+Dive.MOBS = {
+	Mite = { body = "Shardling", height = 4.2, speed = 17, hp = 1.4, kind = "melee", from = 1, reach = 4.5 },
+	Hound = { body = "Nullhound", height = 4.4, speed = 23, hp = 2.6, kind = "melee", from = 4, reach = 5.5 },
+	Spitter = { body = "Eclipsar", height = 4.2, speed = 0, hp = 2, kind = "ranged", from = 3 },
+} :: { [string]: MobDef }
+Dive.MOB_AGGRO = 42 -- studs; monsters notice divers closer than this
+function Dive.mobCounts(floor: number): { [string]: number }
+	if Dive.isBossFloor(floor) then
+		return {}
+	end
+	return {
+		Mite = math.min(2 + floor // 2, 6),
+		Hound = floor >= 4 and math.min((floor - 2) // 2, 3) or 0,
+		Spitter = floor >= 3 and math.min(1 + (floor - 3) // 3, 3) or 0,
+	}
+end
+function Dive.mobDamage(floor: number): number
+	return math.min(8 + floor * 2, 40)
+end
+Dive.SPIT_WARN = 1.1
+Dive.SPIT_RADIUS = 4.5
+Dive.SPIT_INTERVAL = 3.2
+
+-- Bosses guard every 5th floor: DEEPER stays sealed until the boss falls (EXTRACT is always open).
+function Dive.isBossFloor(floor: number): boolean
+	return floor % 5 == 0
+end
+export type BossDef = { name: string, body: string, height: number }
+Dive.BOSSES = {
+	{ name = "Corrupted Voidfang", body = "Voidfang", height = 13 },
+	{ name = "Corrupted Aurorix", body = "Aurorix", height = 15 },
+	{ name = "Corrupted Starweaver", body = "Starweaver", height = 14 },
+} :: { BossDef }
+function Dive.boss(floor: number): BossDef
+	return Dive.BOSSES[((floor // 5) - 1) % #Dive.BOSSES + 1]
+end
+Dive.BOSS_HP = 30 -- seconds of the party's base dps
+Dive.BOSS_EXTRA_TIME = 45
+Dive.BOSS_SLAM_RADIUS = 15
+function Dive.bossDamage(floor: number): number
+	return math.min(26 + floor * 2, 70)
+end
 
 -- depth bands change the cave's look
 export type Band = { name: string, zone: string, rock: Enum.Material, floor: Enum.Material, light: Color3, fog: Color3 }

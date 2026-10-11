@@ -54,6 +54,7 @@ type Crystal = {
 	range: number?,
 	dive: number?, -- Rift Dive run id: pays into the run's haul via onBreak, never respawns
 	onBreak: ((any) -> ())?,
+	mob: boolean?, -- a moving dive monster (pos is kept up to date by its AI)
 }
 
 local crystals: { [number]: Crystal } = {}
@@ -242,7 +243,7 @@ local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean, c
 		-- chain lightning: up to 3 nearby crystals take half their health
 		local targets = {}
 		for _, o in crystals do
-			if o.alive and o ~= c and o.zone == c.zone and o.dive == c.dive and (o.pos - c.pos).Magnitude <= SURGE_CHAIN_RANGE then
+			if o.alive and o ~= c and not o.mob and o.zone == c.zone and o.dive == c.dive and (o.pos - c.pos).Magnitude <= SURGE_CHAIN_RANGE then
 				table.insert(targets, o)
 			end
 		end
@@ -571,6 +572,15 @@ CrystalService.debugTitan = spawnTitan
 -- Rift Dive crystals -------------------------------------------------------------------------------
 local nextDiveId = 200000
 
+-- monsters walk through dive crystals instead of getting stuck on (or stacked onto) their hitboxes
+local PhysicsService = game:GetService("PhysicsService")
+pcall(function()
+	PhysicsService:RegisterCollisionGroup("DiveCrystal")
+	PhysicsService:RegisterCollisionGroup("DiveMob")
+	PhysicsService:CollisionGroupSetCollidable("DiveCrystal", "DiveMob", false)
+end)
+CrystalService.MOB_GROUP = "DiveMob"
+
 -- Spawns a one-shot crystal for a dive run. onBreak(c) receives the crystal with c.contrib filled.
 function CrystalService.addDive(run: number, kind: string, zone: string, pos: Vector3, hp: number, parent: Instance, onBreak: (any) -> ()): number
 	nextDiveId += 1
@@ -607,11 +617,51 @@ function CrystalService.addDive(run: number, kind: string, zone: string, pos: Ve
 	model:SetAttribute("MaxHP", c.maxHp)
 	model:SetAttribute("Lucky", c.lucky)
 	model:SetAttribute("Dive", run)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CollisionGroup = "DiveCrystal"
+		end
+	end
 	model.Parent = parent
 	CollectionService:AddTag(model, "Crystal")
 	c.model = model
 	crystals[c.id] = c
 	return c.id
+end
+
+-- Registers a dive monster model as a mineable target: pickaxe, combo, crits and pets all hit it.
+-- The model must contain a "Hitbox" part (direct child). Returns the live record; the monster AI
+-- keeps record.pos updated (ground point under the monster).
+function CrystalService.addDiveMob(run: number, model: Model, zone: string, hp: number, range: number, onBreak: (any) -> ()): any
+	nextDiveId += 1
+	local c: Crystal = {
+		id = nextDiveId,
+		kind = "Mob",
+		zone = zone,
+		pos = model:GetPivot().Position,
+		hp = hp,
+		maxHp = hp,
+		alive = true,
+		model = model,
+		contrib = {},
+		seed = nextDiveId,
+		lucky = nil,
+		range = range,
+		dive = run,
+		onBreak = onBreak,
+		mob = true,
+	}
+	model:SetAttribute("CrystalId", c.id)
+	model:SetAttribute("Kind", "Mob")
+	model:SetAttribute("Zone", zone)
+	model:SetAttribute("HP", hp)
+	model:SetAttribute("MaxHP", hp)
+	model:SetAttribute("Dive", run)
+	model:SetAttribute("Mob", true)
+	model:SetAttribute("Range", range)
+	CollectionService:AddTag(model, "Crystal")
+	crystals[c.id] = c
+	return c
 end
 
 CrystalService.LUCKY_VALUE = { Golden = LUCKY.Golden.value, Rainbow = LUCKY.Rainbow.value }

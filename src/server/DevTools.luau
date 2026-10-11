@@ -246,9 +246,9 @@ return function(DevCommands: any)
 	end)
 
 	-- Rift Dive: start (solo, skips the pad), next (force next floor), extract / deeper (walk to a gate),
-	-- timeout (floor collapses in 2s),
+	-- timeout (floor collapses in 2s), goto <floor>, god [maxHealth],
 	-- mineall (break every crystal of the floor as the player), state
-	DevCommands.register("dive", function(action: string)
+	DevCommands.register("dive", function(action: string, arg: number?)
 		local p = who(nil)
 		local DiveService = require(Services.DiveService) :: any
 		local run = DiveService.runOf(p)
@@ -256,6 +256,16 @@ return function(DevCommands: any)
 			task.spawn(DiveService.debugStart, { p })
 			task.wait(2.5)
 			run = DiveService.runOf(p)
+		elseif action == "goto" and run and arg then
+			run.floor = arg - 1
+			DiveService.debugNext(p)
+			task.wait(2.5)
+		elseif action == "god" then
+			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum.MaxHealth = arg or 1e6
+				hum.Health = hum.MaxHealth
+			end
 		elseif action == "timeout" and run then
 			run.endsAt = os.clock() + 2
 			task.wait(3)
@@ -290,6 +300,8 @@ return function(DevCommands: any)
 			loot = p:GetAttribute("DiveLoot"),
 			eggs = p:GetAttribute("DiveEggs"),
 			crystals = run and run.room and #run.room.crystals,
+			boss = p:GetAttribute("DiveBoss"),
+			bossHP = p:GetAttribute("DiveBossHP"),
 			coins = d and d.coins,
 			diveBest = d and d.stats.diveBest,
 		})

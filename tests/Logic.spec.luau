@@ -194,7 +194,11 @@ return function(t: any)
 			t.ok(Dive.crystalValue(f + 1, false) > Dive.crystalValue(f, false), "value grows at " .. f)
 			t.ok(Dive.crystalValue(f, true) > Dive.crystalValue(f, false), "big pays more")
 			t.ok(Dive.rockInterval(f + 1) <= Dive.rockInterval(f), "rocks get faster")
-			t.ok(Dive.floorTime(f) >= 60 and Dive.floorTime(f) <= 95, "floor time sane")
+			t.ok(Dive.floorTime(f) >= 60 and Dive.floorTime(f) <= 140, "floor time sane")
+			if Dive.isBossFloor(f) then
+				t.ok(Dive.floorTime(f) > Dive.floorTime(f - 1), "boss floors get extra time")
+				t.eq(next(Dive.mobCounts(f)), nil, "no regular monsters on boss floors")
+			end
 			t.ok(Dive.crystalCount(f, 4) <= 22, "crystal cap")
 		end
 		t.eq(Dive.band(1).zone, "Caverns")
@@ -204,6 +208,15 @@ return function(t: any)
 		t.eq((Dive.eggDrop(1)), nil)
 		t.eq((Dive.eggDrop(3)), "Rift")
 		t.eq((Dive.eggDrop(6)), "RareRift")
+		t.eq(Dive.boss(5).body, "Voidfang")
+		t.eq(Dive.boss(10).body, "Aurorix")
+		t.eq(Dive.boss(20).body, "Voidfang")
+		for _, m in Dive.MOBS do
+			t.ok(Creatures.ById[m.body], "mob body exists " .. m.body)
+		end
+		for _, b in Dive.BOSSES do
+			t.ok(Creatures.ById[b.body], "boss body exists " .. b.body)
+		end
 	end)
 
 	t.test("creature levels: xp curve, bonus multiplier and save migration", function()

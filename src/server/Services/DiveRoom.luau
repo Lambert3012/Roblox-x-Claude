@@ -25,6 +25,8 @@ export type Room = {
 	floorSpots: { Vector3 }, -- open floor where rocks can fall
 	nodes: { { pos: Vector3, r: number } },
 	folder: Folder,
+	mobSpots: { Vector3 }, -- where regular monsters start (never in the arrival chamber)
+	bossSpot: Vector3?,
 }
 
 local function flat(v: Vector3): Vector3
@@ -61,20 +63,33 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 	DiveRoom.clear(origin, nil)
 	terrain:FillBlock(CFrame.new(origin + Vector3.new(0, SHELL_Y, 0)), SHELL, band.rock)
 
-	-- chamber chain: west -> east, wandering in Z, bigger and longer on deeper floors
-	local count = 5 + math.min(floor, 6) // 2
+	local boss = Dive.isBossFloor(floor)
 	local nodes = {}
-	local x0 = -86
-	local step = 172 / (count - 1)
-	local z = rng:NextNumber(-20, 20)
-	for i = 1, count do
-		z = math.clamp(z + rng:NextNumber(-34, 34), -70, 70)
-		local r = (i == 1 or i == count) and 19 or rng:NextNumber(18, 26)
-		table.insert(nodes, { pos = origin + Vector3.new(x0 + (i - 1) * step, 0, z), r = r })
+	local arena: Vector3? = nil
+	if boss then
+		-- boss floor: arrival -> short tunnel -> one huge round arena -> sealed DEEPER chamber
+		local z = rng:NextNumber(-10, 10)
+		table.insert(nodes, { pos = origin + Vector3.new(-92, 0, z), r = 18 })
+		table.insert(nodes, { pos = origin + Vector3.new(-62, 0, z * 0.5), r = 15 })
+		table.insert(nodes, { pos = origin + Vector3.new(4, 0, 0), r = 30 })
+		table.insert(nodes, { pos = origin + Vector3.new(90, 0, -z), r = 18 })
+		arena = nodes[3].pos
+	else
+		-- chamber chain: west -> east, wandering in Z, bigger and longer on deeper floors
+		local count = 5 + math.min(floor, 6) // 2
+		local x0 = -86
+		local step = 172 / (count - 1)
+		local z = rng:NextNumber(-20, 20)
+		for i = 1, count do
+			z = math.clamp(z + rng:NextNumber(-34, 34), -70, 70)
+			local r = (i == 1 or i == count) and 19 or rng:NextNumber(18, 26)
+			table.insert(nodes, { pos = origin + Vector3.new(x0 + (i - 1) * step, 0, z), r = r })
+		end
 	end
+	local count = #nodes
 	-- side pockets hanging off random middle chambers (crystals like to hide there)
 	local pockets = {}
-	for _ = 1, 2 + floor // 3 do
+	for _ = 1, boss and 0 or 2 + floor // 3 do
 		local base = nodes[rng:NextInteger(2, count - 1)]
 		local dir = rng:NextNumber() < 0.5 and -1 or 1
 		local p = base.pos + Vector3.new(rng:NextNumber(-12, 12), 0, dir * rng:NextNumber(30, 40))
@@ -104,11 +119,27 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 			carve(pk.from.pos:Lerp(pk.pos, k / 5), 11)
 		end
 	end
+	if arena then
+		-- widen the arena with a ring of domes (the ceiling stays inside the shell)
+		for k = 1, 8 do
+			local a = k / 8 * math.pi * 2
+			carve(arena + Vector3.new(math.cos(a) * 22, 0, math.sin(a) * 22), 21)
+		end
+	end
 	task.wait()
 	-- flat floor
 	terrain:FillBlock(CFrame.new(origin + Vector3.new(0, -7, 0)), Vector3.new(SHELL.X, 14, SHELL.Z), band.floor)
+	-- arena cover: four pillars on a ring, the middle stays open for the boss
+	if arena then
+		for k = 1, 4 do
+			local a = k / 4 * math.pi * 2 + math.pi / 4
+			local p = arena + Vector3.new(math.cos(a) * 27, 0, math.sin(a) * 27)
+			terrain:FillCylinder(CFrame.new(p + Vector3.new(0, 18, 0)), 38, 4.2, band.rock)
+			terrain:FillBall(p + Vector3.new(0, 1, 0), 7, band.rock)
+		end
+	end
 	-- mounds and rock pillars break up the open space (never at the gates)
-	for i = 2, #nodes - 1 do
+	for i = 2, boss and 1 or #nodes - 1 do
 		local n = nodes[i]
 		for _ = 1, 2 do
 			local p = n.pos + Vector3.new(rng:NextNumber(-1, 1) * n.r * 0.6, 0, rng:NextNumber(-1, 1) * n.r * 0.6)
@@ -135,6 +166,12 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 	local back = flat(nodes[#nodes - 1].pos - last.pos).Unit
 	local dg = Decor.riftGate(folder, CFrame.lookAt(deeperPos, deeperPos + back), 5, bandNext.light, bandNext.light:Lerp(Color3.new(1, 1, 1), 0.5), Color3.fromRGB(60, 50, 70), "DEEPER", `Floor {floor + 1}  ·  more loot, more danger`, nil)
 	dg.Name = "DeeperGate"
+	if boss then
+		-- sealed until the boss falls (DiveService removes the seal)
+		local gcf = CFrame.lookAt(deeperPos, deeperPos + back)
+		local seal = Kit.part({ Name = "Seal", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 12, 12), CFrame = gcf * CFrame.new(0, 7.4, 0) * CFrame.Angles(0, math.pi / 2, 0), Color = Color3.fromRGB(255, 60, 90), Material = Enum.Material.ForceField, Transparency = 0.1, CanCollide = true, Parent = dg })
+		Kit.label(seal, "SEALED - defeat the boss", Vector2.new(18, 3), Vector3.new(0, 8, 0), Color3.fromRGB(255, 120, 140), 120)
+	end
 
 	-- crystal spots spread through every chamber and pocket, away from gates and each other
 	local crystals = {}
@@ -145,6 +182,10 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 			if (flat(g) - flat(p)).Magnitude < 17 then
 				return false
 			end
+		end
+		-- the middle of a boss arena belongs to the boss
+		if arena and (flat(arena) - flat(p)).Magnitude < 20 then
+			return false
 		end
 		for _, q in taken do
 			if (flat(q) - flat(p)).Magnitude < minD then
@@ -168,7 +209,8 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 		tries += 1
 		local a = areas[rng:NextInteger(1, #areas)]
 		local ang = rng:NextNumber(0, math.pi * 2)
-		local d = rng:NextNumber(0, a.r * 0.62)
+		-- boss arena: crystals ring the outer edge (the widened part)
+		local d = if arena and a.pos == arena then rng:NextNumber(22, 33) else rng:NextNumber(0, a.r * 0.62)
 		local p = a.pos + Vector3.new(math.cos(ang) * d, 0, math.sin(ang) * d)
 		if free(p, 9) then
 			local g = ground(p, origin)
@@ -238,7 +280,22 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 	end
 	Decor.motes(deco, origin + Vector3.new(0, 10, 0), Vector3.new(190, 16, 160), band.light, 18)
 
+	local mobSpots = {}
+	for i, n in nodes do
+		if i >= 3 then
+			for _ = 1, 2 do
+				local ang = rng:NextNumber(0, math.pi * 2)
+				local g = ground(n.pos + Vector3.new(math.cos(ang), 0, math.sin(ang)) * n.r * 0.4, origin)
+				table.insert(mobSpots, g or n.pos)
+			end
+		end
+	end
+	for _, pk in pockets do
+		table.insert(mobSpots, ground(pk.pos, origin) or pk.pos)
+	end
 	return {
+		mobSpots = mobSpots,
+		bossSpot = arena,
 		spawn = spawnCf,
 		extract = extractPos,
 		deeper = deeperPos,
