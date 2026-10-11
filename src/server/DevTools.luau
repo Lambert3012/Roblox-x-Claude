@@ -245,6 +245,52 @@ return function(DevCommands: any)
 		return HttpService:JSONEncode({ daily = d.daily, coins = d.coins, eggs = d.eggs })
 	end)
 
+	-- Rift Dive: start (solo, skips the pad), next (force next floor), extract / gate (walk to a gate),
+	-- mineall (break every crystal of the floor as the player), state
+	DevCommands.register("dive", function(action: string)
+		local p = who(nil)
+		local DiveService = require(Services.DiveService) :: any
+		local run = DiveService.runOf(p)
+		if action == "start" then
+			task.spawn(DiveService.debugStart, { p })
+			task.wait(2.5)
+			run = DiveService.runOf(p)
+		elseif action == "next" and run then
+			DiveService.debugNext(p)
+			task.wait(2)
+		elseif (action == "extract" or action == "deeper") and run and run.room then
+			local pos = action == "extract" and run.room.extract or run.room.deeper
+			IslandService.teleport(p, CFrame.new(pos + Vector3.new(0, 4, 0)), "Dive")
+			task.wait(0.6)
+		elseif action == "mineall" and run then
+			local n = 0
+			for _, c in CrystalService.debugList() do
+				if c.dive == run.id and c.alive then
+					c.contrib[p] = c.maxHp
+					c.hp = 0.001
+					IslandService.teleport(p, CFrame.new(c.pos + Vector3.new(4, 4, 0)), "Dive")
+					task.wait(0.15)
+					CrystalService.onMine(p, c.model)
+					n += 1
+					task.wait(0.12)
+				end
+			end
+			return `broke {n}`
+		end
+		run = DiveService.runOf(p)
+		local d = PlayerData.get(p)
+		return HttpService:JSONEncode({
+			inRun = run ~= nil,
+			floor = run and run.floor,
+			left = run and math.floor(run.endsAt - os.clock()),
+			loot = p:GetAttribute("DiveLoot"),
+			eggs = p:GetAttribute("DiveEggs"),
+			crystals = run and run.room and #run.room.crystals,
+			coins = d and d.coins,
+			diveBest = d and d.stats.diveBest,
+		})
+	end)
+
 	DevCommands.register("tp", function(x: number, y: number, z: number, name: string?)
 		tp(who(name), Vector3.new(x, y, z))
 		return "ok"

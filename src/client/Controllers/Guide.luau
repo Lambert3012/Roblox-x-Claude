@@ -115,6 +115,8 @@ local function questTarget(stat: string, data: any, here: Vector3, myZone: strin
 		return nearest("RiftCenter", here)
 	elseif stat == "expeditions" then
 		return nearest("MineShaft", here)
+	elseif stat == "dives" or stat == "diveBest" then
+		return nearest("DivePad", here)
 	elseif stat == "zones" then
 		local nextZone = Economy.Zones[Stats.bestZone(data) + 1]
 		return nextZone and zonePortal("Meadow", nextZone.id) or nil
@@ -216,7 +218,8 @@ function Guide.start()
 		if Menus.isOpen() then
 			Hud.pointAtNav(nil)
 		end
-		if data and root and not Menus.isOpen() and workspace:GetAttribute("HeistCarrier") ~= player.UserId then
+		-- no quest arrows inside a Rift Dive: the gates are the only way out
+		if data and root and not Menus.isOpen() and workspace:GetAttribute("HeistCarrier") ~= player.UserId and not player:GetAttribute("DiveRun") then
 			local m = Hud.currentMission(data)
 			Hud.pointAtNav(m and NAV_QUESTS[m.stat] or nil)
 			if m then

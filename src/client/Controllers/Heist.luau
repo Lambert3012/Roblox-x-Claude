@@ -94,7 +94,8 @@ local function updatePanel()
 	end
 	local state = workspace:GetAttribute("HeistState")
 	local now = workspace:GetServerTimeNow()
-	if state == "Active" then
+	local inDive = player:GetAttribute("DiveRun") ~= nil -- the dive HUD owns the screen down there
+	if state == "Active" and not inDive then
 		panel.Visible = true
 		local carrier = workspace:GetAttribute("HeistCarrier")
 		local rare = workspace:GetAttribute("HeistRare")
@@ -111,7 +112,7 @@ local function updatePanel()
 			local ends = workspace:GetAttribute("HeistEndsAt") or now
 			Hud.riftSub.Text = `Grab it on the hub ring!  {fmtTime(ends - now)}`
 		end
-	elseif state == "Idle" and hasBeacon() then
+	elseif state == "Idle" and hasBeacon() and not inDive then
 		panel.Visible = true
 		Hud.riftTitle.Text = "NEXT RIFT DELIVERY"
 		Hud.riftSub.Text = `Opens in {fmtTime((workspace:GetAttribute("HeistNext") or now) - now)}`
@@ -123,6 +124,9 @@ end
 
 function Heist.start()
 	State.onFx("HeistStart", function(p)
+		if player:GetAttribute("DiveRun") then
+			return -- the cargo is on the hub; nothing to do while diving
+		end
 		Hud.banner(p.rare and "RARE RIFT CARGO!" or "RIFT DELIVERY INCOMING", "Grab the cargo on the hub ring!", p.rare and Color3.fromRGB(240, 170, 40) or Color3.fromRGB(220, 80, 190), "rebirth")
 		Sound.play("RiftStart")
 	end)

@@ -258,7 +258,7 @@ function Juice.start()
 		while true do
 			local hp = workspace:GetAttribute("TitanHP")
 			local ends = workspace:GetAttribute("TitanEnds")
-			if hp and ends then
+			if hp and ends and not game:GetService("Players").LocalPlayer:GetAttribute("DiveRun") then
 				boss.Visible = true
 				Theme.tween(bossFill, 0.2, { Size = UDim2.fromScale(math.clamp(hp, 0, 1), 1) })
 				bossTime.Text = string.format("%ds", math.max(0, math.ceil(ends - workspace:GetServerTimeNow())))
@@ -269,6 +269,10 @@ function Juice.start()
 		end
 	end)
 	State.onFx("TitanSpawn", function()
+		if game:GetService("Players").LocalPlayer:GetAttribute("DiveRun") then
+			Hud.toast("A Crystal Titan rose in the Crystal Mines!", "pink")
+			return
+		end
 		Hud.banner("CRYSTAL TITAN!", "A titan rose in the Crystal Mines - mine it together!", Color3.fromRGB(200, 80, 220), "gem")
 		Sound.play("RiftStart")
 	end)
@@ -298,6 +302,9 @@ function Juice.start()
 		Hud.toast("The Crystal Titan escaped... be faster next time!", "bad")
 	end)
 	State.onFx("RushStart", function(p)
+		if game:GetService("Players").LocalPlayer:GetAttribute("DiveRun") then
+			return -- surface event, irrelevant down in a dive
+		end
 		Hud.banner("CRYSTAL RUSH!", `Instant respawns + x2 value for {p.duration}s!`, Color3.fromRGB(60, 200, 255), "gem")
 		Sound.play("RiftStart")
 	end)
@@ -313,11 +320,13 @@ function Juice.start()
 			local now = workspace:GetServerTimeNow()
 			local ends = workspace:GetAttribute("RushEnds")
 			local nxt = workspace:GetAttribute("RushNext")
-			if ends and ends > now then
+			-- rush is a surface event; the dive HUD owns the top of the screen
+			local inDive = game:GetService("Players").LocalPlayer:GetAttribute("DiveRun") ~= nil
+			if ends and ends > now and not inDive then
 				rushChip.Visible = true
 				rushText.Text = string.format("CRYSTAL RUSH  %ds", math.ceil(ends - now))
 				rushText.TextColor3 = Color3.fromRGB(150, 240, 255)
-			elseif nxt and nxt > now and nxt - now < 60 then
+			elseif nxt and nxt > now and nxt - now < 60 and not inDive then
 				rushChip.Visible = true
 				rushText.Text = string.format("Rush in %ds", math.ceil(nxt - now))
 				rushText.TextColor3 = Color3.new(1, 1, 1)

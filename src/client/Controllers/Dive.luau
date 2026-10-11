@@ -1,0 +1,423 @@
+--!strict
+-- Client side of the Rift Dive: lobby countdown on the pad, the dive HUD (floor, collapse timer, haul
+-- at risk), falling-rock warnings + impacts, floor transitions, and the extract / lost results.
+-- The server owns every decision; this only reads player attributes and plays Fx.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Dive = require(ReplicatedStorage.Shared.Config.Dive)
+local Layout = require(ReplicatedStorage.Shared.Layout)
+local State = require(script.Parent.State)
+local Sound = require(script.Parent.Sound)
+local Hud = require(script.Parent.Parent.UI.Hud)
+local Theme = require(script.Parent.Parent.UI.Theme)
+
+local player = Players.LocalPlayer
+local new = Theme.new
+local C = Theme.C
+
+local DiveCtl = {}
+
+local GOLD = Color3.fromRGB(255, 208, 70)
+local DANGER = Color3.fromRGB(255, 70, 80)
+
+local refs: { [string]: any } = {}
+local fxFolder: Folder
+local shakeUntil = 0
+local shakePower = 0
+
+local function fmtTime(s: number): string
+	s = math.max(0, math.ceil(s))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+local function shake(power: number, dur: number)
+	shakePower = math.max(shakePower, power)
+	shakeUntil = math.max(shakeUntil, os.clock() + dur)
+end
+
+-- HUD -------------------------------------------------------------------------------------------
+
+local function buildHud()
+	local gui = Hud.gui
+	local panel = Theme.glass({ Name = "DivePanel", Size = UDim2.fromOffset(470, 112), Position = UDim2.new(0.5, 0, 0, 10), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(40, 24, 70), Radius = 22, Parent = gui })
+	panel.Visible = false
+	refs.panel = panel
+	refs.floor = Theme.text({ Size = UDim2.new(0.6, -20, 0, 30), Position = UDim2.fromOffset(18, 8), Text = "FLOOR 1", TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.5, MaxSize = 28, Parent = panel })
+	refs.band = Theme.text({ Size = UDim2.new(0.6, -20, 0, 18), Position = UDim2.fromOffset(18, 38), Text = "", TextColor3 = Color3.fromRGB(190, 170, 255), TextXAlignment = Enum.TextXAlignment.Left, Font = Theme.FONT_BODY, Stroke = 1.5, MaxSize = 16, Parent = panel })
+	refs.time = Theme.text({ Size = UDim2.fromOffset(150, 48), Position = UDim2.new(1, -16, 0, 6), AnchorPoint = Vector2.new(1, 0), Text = "1:00", TextXAlignment = Enum.TextXAlignment.Right, Stroke = 3, MaxSize = 46, Parent = panel })
+	refs.timeScale = new("UIScale", { Parent = refs.time })
+	refs.fill, refs.bar = Theme.bar(panel, UDim2.new(1, -36, 0, 14), UDim2.fromOffset(18, 62), Color3.fromRGB(150, 110, 255), Color3.fromRGB(230, 120, 255))
+	-- haul at risk
+	local loot = new("Frame", { Size = UDim2.new(0.62, 0, 0, 28), Position = UDim2.fromOffset(16, 80), BackgroundTransparency = 1, Parent = panel })
+	Theme.coinIcon(26, loot).Position = UDim2.fromOffset(0, 1)
+	refs.loot = Theme.text({ Size = UDim2.new(1, -34, 1, 0), Position = UDim2.fromOffset(32, 0), Text = "0", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2, MaxSize = 24, Parent = loot })
+	refs.status = Theme.text({ Size = UDim2.new(0.42, -20, 0, 24), Position = UDim2.new(1, -16, 0, 82), AnchorPoint = Vector2.new(1, 0), Text = "AT RISK", TextColor3 = Color3.fromRGB(255, 150, 160), TextXAlignment = Enum.TextXAlignment.Right, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 17, Parent = panel })
+	-- hint below the panel
+	refs.hint = Theme.text({ Size = UDim2.fromOffset(620, 26), Position = UDim2.new(0.5, 0, 0, 128), AnchorPoint = Vector2.new(0.5, 0), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 20, Parent = gui })
+	refs.hint.Visible = false
+
+	-- lobby countdown (big, center)
+	refs.lobby = Theme.text({ Size = UDim2.fromOffset(700, 70), Position = UDim2.fromScale(0.5, 0.28), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", TextColor3 = Color3.fromRGB(240, 190, 255), Stroke = 4, MaxSize = 60, Parent = gui })
+	refs.lobbySub = Theme.text({ Size = UDim2.fromOffset(700, 30), Position = UDim2.fromScale(0.5, 0.28) + UDim2.fromOffset(0, 50), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 22, Parent = gui })
+	refs.lobbyScale = new("UIScale", { Parent = refs.lobby })
+	refs.lobby.Visible = false
+	refs.lobbySub.Visible = false
+
+	-- full-screen layers: black fade for floor changes, red vignette for danger
+	local fade = new("Frame", { Name = "DiveFade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 4, 16), BackgroundTransparency = 1, Visible = false, ZIndex = 40, Parent = Hud.overlay })
+	refs.fade = fade
+	refs.fadeTitle = Theme.text({ Size = UDim2.fromOffset(700, 90), Position = UDim2.fromScale(0.5, 0.45), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", Stroke = 4, MaxSize = 80, TextTransparency = 1, ZIndex = 41, Parent = fade })
+	refs.fadeSub = Theme.text({ Size = UDim2.fromOffset(700, 36), Position = UDim2.fromScale(0.5, 0.45) + UDim2.fromOffset(0, 66), AnchorPoint = Vector2.new(0.5, 0.5), Text = "", TextColor3 = Color3.fromRGB(200, 170, 255), Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 28, TextTransparency = 1, ZIndex = 41, Parent = fade })
+	-- danger vignette from four soft edge gradients (no custom image needed)
+	local vig = new("Frame", { Name = "DiveVignette", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 35, Parent = Hud.overlay })
+	for _, side in { { UDim2.fromScale(1, 0.25), UDim2.fromScale(0, 0), 90 }, { UDim2.fromScale(1, 0.25), UDim2.fromScale(0, 0.75), -90 }, { UDim2.fromScale(0.2, 1), UDim2.fromScale(0, 0), 0 }, { UDim2.fromScale(0.2, 1), UDim2.fromScale(0.8, 0), 180 } } do
+		local f = new("Frame", { Size = side[1], Position = side[2], BackgroundColor3 = DANGER, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 35, Parent = vig })
+		new("UIGradient", { Rotation = side[3], Transparency = NumberSequence.new(0, 1), Parent = f })
+	end
+	refs.vig = vig
+end
+
+local function setVignette(alpha: number)
+	-- alpha 0 = invisible, 1 = strong
+	for _, f in refs.vig:GetChildren() do
+		if f:IsA("Frame") then
+			f.BackgroundTransparency = 1 - alpha * 0.4
+		end
+	end
+end
+
+local function flashVignette(strength: number)
+	refs.vigFlash = math.max(refs.vigFlash or 0, strength)
+end
+
+-- Cave lighting: kill the sky light, dark band-colored ambient + fog. Saved and restored on exit.
+local Lighting = game:GetService("Lighting")
+local saved: { [Instance]: { [string]: any } }? = nil
+local LIGHT_PROPS = {
+	[Lighting] = { "Ambient", "OutdoorAmbient", "Brightness", "EnvironmentDiffuseScale", "EnvironmentSpecularScale", "ExposureCompensation" },
+}
+local function caveLighting(floor: number?)
+	local atm = Lighting:FindFirstChildOfClass("Atmosphere")
+	local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if floor and not saved then
+		local snap: { [Instance]: { [string]: any } } = {}
+		local function keep(inst: Instance?, props: { string })
+			if inst then
+				snap[inst] = {}
+				for _, k in props do
+					snap[inst][k] = (inst :: any)[k]
+				end
+			end
+		end
+		keep(Lighting, LIGHT_PROPS[Lighting])
+		keep(atm, { "Density", "Offset", "Color", "Decay", "Glare", "Haze" })
+		keep(cc, { "TintColor", "Contrast", "Brightness", "Saturation" })
+		keep(rays, { "Intensity" })
+		saved = snap
+	end
+	if floor then
+		local band = Dive.band(floor)
+		local t = 1.2
+		Theme.tween(Lighting, t, {
+			Ambient = band.fog:Lerp(Color3.new(0, 0, 0), 0.1),
+			OutdoorAmbient = band.fog,
+			Brightness = 0.6,
+			EnvironmentDiffuseScale = 0.12,
+			EnvironmentSpecularScale = 0.5,
+			ExposureCompensation = -0.1,
+		})
+		if atm then
+			Theme.tween(atm, t, { Density = 0.42, Offset = 0, Color = band.fog:Lerp(band.light, 0.25), Decay = band.fog, Glare = 0, Haze = 0.4 })
+		end
+		if cc then
+			Theme.tween(cc, t, { TintColor = Color3.new(1, 1, 1):Lerp(band.light, 0.08), Contrast = 0.16, Brightness = 0, Saturation = 0.12 })
+		end
+		if rays then
+			rays.Intensity = 0
+		end
+	elseif saved then
+		for inst, props in saved do
+			if inst.Parent then
+				Theme.tween(inst, 0.8, props)
+			end
+		end
+		saved = nil
+	end
+end
+
+local lastFloor = 0
+local function updateHud(dt: number)
+	local run = player:GetAttribute("DiveRun")
+	local now = workspace:GetServerTimeNow()
+	refs.panel.Visible = run ~= nil
+	refs.hint.Visible = run ~= nil
+	Hud.setToastTop(run and 160 or 16)
+	Hud.setBannerY(run and 0.3 or 0.17)
+	local danger = 0
+	if not run and lastFloor ~= 0 then
+		lastFloor = 0
+		caveLighting(nil)
+	end
+	if run then
+		local floor = player:GetAttribute("DiveFloor") or 1
+		if floor ~= lastFloor then
+			lastFloor = floor
+			caveLighting(floor)
+		end
+		local band = Dive.band(floor)
+		refs.floor.Text = `FLOOR {floor}`
+		refs.band.Text = string.upper(band.name)
+		local total = Dive.floorTime(floor)
+		local left = math.max(0, (player:GetAttribute("DiveEnds") or now) - now)
+		refs.time.Text = fmtTime(left)
+		refs.fill.Size = UDim2.fromScale(math.clamp(left / total, 0, 1), 1)
+		local ready = player:GetAttribute("DiveReady")
+		local collapsing = left <= Dive.COLLAPSE_WARNING and not ready
+		refs.time.TextColor3 = collapsing and DANGER or C.white
+		refs.fill.BackgroundColor3 = collapsing and DANGER or band.light
+		local g = refs.fill:FindFirstChildOfClass("UIGradient")
+		if g then
+			g.Color = collapsing and ColorSequence.new(Color3.fromRGB(255, 120, 120), DANGER) or ColorSequence.new(band.light:Lerp(Color3.new(1, 1, 1), 0.3), band.light)
+		end
+		refs.timeScale.Scale = collapsing and (1 + math.abs(math.sin(os.clock() * 6)) * 0.12) or 1
+		local loot = player:GetAttribute("DiveLoot") or 0
+		local eggs = player:GetAttribute("DiveEggs") or 0
+		refs.loot.Text = Theme.fmt(loot) .. (eggs > 0 and `  +{eggs} egg{eggs > 1 and "s" or ""}` or "")
+		local bonus = math.floor(Dive.DEPTH_BONUS * (floor - 1) * 100 + 0.5)
+		refs.status.Text = bonus > 0 and `AT RISK · +{bonus}% if banked` or "AT RISK"
+		local party = player:GetAttribute("DiveParty") or 1
+		if ready then
+			refs.hint.Text = party > 1 and "You're at DEEPER - waiting for your team..." or "Going deeper..."
+			refs.hint.TextColor3 = Color3.fromRGB(200, 170, 255)
+		elseif collapsing then
+			refs.hint.Text = "THE CAVE IS COLLAPSING! Pick a gate NOW!"
+			refs.hint.TextColor3 = DANGER
+		else
+			refs.hint.Text = "Mine crystals!  EXTRACT = keep your haul  ·  DEEPER = richer floor"
+			refs.hint.TextColor3 = C.white
+		end
+		if collapsing then
+			danger = 0.35 + 0.25 * math.abs(math.sin(os.clock() * 4))
+			if math.random() < dt * 2 then
+				shake(0.18, 0.3)
+			end
+		end
+	end
+	-- lobby countdown when standing near the pad
+	local lobbyEnds = workspace:GetAttribute("DiveLobbyEnds")
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local nearPad = root and (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(Layout.DIVE_GATE.X, 0, Layout.DIVE_GATE.Z)).Magnitude <= Dive.LOBBY_RADIUS + 0.5
+	if not run and lobbyEnds and nearPad then
+		local left = math.max(0, lobbyEnds - now)
+		local n = workspace:GetAttribute("DiveLobbyCount") or 1
+		local txt = left > 0.4 and `DIVING IN {math.ceil(left)}...` or "DIVE!"
+		if refs.lobby.Text ~= txt then
+			refs.lobbyScale.Scale = 1.35
+			Theme.tween(refs.lobbyScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
+			Sound.play("Click")
+		end
+		refs.lobby.Text = txt
+		refs.lobbySub.Text = n > 1 and `{n} divers on the pad  ·  step off to cancel` or "Step off the pad to cancel  ·  friends can join now"
+		refs.lobby.Visible = true
+		refs.lobbySub.Visible = true
+	else
+		refs.lobby.Visible = false
+		refs.lobbySub.Visible = false
+	end
+	-- vignette: collapse pulse + hit flashes
+	local flash = refs.vigFlash or 0
+	refs.vigFlash = math.max(0, flash - dt * 1.6)
+	setVignette(math.max(danger, flash))
+end
+
+-- Rocks -----------------------------------------------------------------------------------------
+
+local function warnRing(pos: Vector3, r: number, dur: number)
+	local ring = new("Part", { Name = "RockWarn", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, r * 2, r * 2), CFrame = CFrame.new(pos + Vector3.new(0, 0.35, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = DANGER, Material = Enum.Material.Neon, Transparency = 0.75, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+	local inner = new("Part", { Name = "RockWarnFill", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.14, 0.4, 0.4), CFrame = ring.CFrame, Color = Color3.fromRGB(255, 140, 90), Material = Enum.Material.Neon, Transparency = 0.45, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+	Theme.tween(inner, dur, { Size = Vector3.new(0.14, r * 2, r * 2) }, Enum.EasingStyle.Linear)
+	Theme.tween(ring, dur, { Transparency = 0.35 }, Enum.EasingStyle.Linear)
+	task.delay(dur + 0.05, function()
+		ring:Destroy()
+		inner:Destroy()
+	end)
+end
+
+local function debris(pos: Vector3, color: Color3)
+	for i = 1, 7 do
+		local s = math.random() * 0.9 + 0.5
+		local p = new("Part", { Size = Vector3.new(s, s * 0.8, s), CFrame = CFrame.new(pos + Vector3.new(0, 1.2, 0)) * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6), Color = color, Material = Enum.Material.Slate, Anchored = false, CanCollide = true, CanQuery = false, CanTouch = false, Parent = fxFolder })
+		local a = i / 7 * math.pi * 2
+		p.AssemblyLinearVelocity = Vector3.new(math.cos(a) * 16, 22 + math.random() * 10, math.sin(a) * 16)
+		task.delay(1.4, function()
+			Theme.tween(p, 0.4, { Transparency = 1 })
+			task.wait(0.45)
+			p:Destroy()
+		end)
+	end
+	local dust = new("Part", { Size = Vector3.one, CFrame = CFrame.new(pos + Vector3.new(0, 1, 0)), Transparency = 1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Parent = fxFolder })
+	local pe = new("ParticleEmitter", {
+		Texture = "rbxasset://textures/particles/smoke_main.dds",
+		Color = ColorSequence.new(Color3.fromRGB(150, 140, 160)),
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 8) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
+		Lifetime = NumberRange.new(0.8, 1.4),
+		Speed = NumberRange.new(8, 16),
+		SpreadAngle = Vector2.new(180, 30),
+		Rate = 0,
+		Parent = dust,
+	})
+	pe:Emit(16)
+	task.delay(2, function()
+		dust:Destroy()
+	end)
+end
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+groundParams.FilterDescendantsInstances = { workspace.Terrain }
+
+local function dropRock(pos: Vector3, impactAt: number, r: number, floor: number)
+	-- sit the ring on the real (bumpy) cave floor
+	local hit = workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -24, 0), groundParams)
+	if hit then
+		pos = hit.Position
+	end
+	local now = workspace:GetServerTimeNow()
+	local dur = math.max(0.3, impactAt - now)
+	warnRing(pos, r, dur)
+	local band = Dive.band(floor)
+	local rockColor = band.zone == "Ember" and Color3.fromRGB(70, 46, 40) or (band.zone == "Void" and Color3.fromRGB(60, 50, 80) or Color3.fromRGB(96, 100, 120))
+	local size = r * 0.9
+	local rock = new("Part", { Name = "FallingRock", Shape = Enum.PartType.Ball, Size = Vector3.new(size, size * 0.85, size), Color = rockColor, Material = Enum.Material.Slate, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Parent = fxFolder })
+	local fall = math.min(dur, 0.55)
+	local startY = pos.Y + 34
+	-- hang at the ceiling (crumbling) until it is time to fall
+	rock.CFrame = CFrame.new(pos.X, startY, pos.Z)
+	task.spawn(function()
+		local t0 = os.clock()
+		while os.clock() - t0 < dur - fall do
+			rock.CFrame = CFrame.new(pos.X + (math.random() - 0.5) * 0.3, startY, pos.Z + (math.random() - 0.5) * 0.3) * CFrame.Angles(0, os.clock(), 0)
+			RunService.RenderStepped:Wait()
+		end
+		Theme.tween(rock, fall, { CFrame = CFrame.new(pos + Vector3.new(0, size * 0.4, 0)) * CFrame.Angles(1.2, 2, 0.4) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.wait(fall)
+		debris(pos, rockColor)
+		Sound.play("Break")
+		local cam = workspace.CurrentCamera
+		local dist = (cam.CFrame.Position - pos).Magnitude
+		if dist < 40 then
+			shake(0.6 * (1 - dist / 40), 0.25)
+		end
+		Theme.tween(rock, 0.5, { Transparency = 1, Size = rock.Size * 0.6 })
+		task.wait(0.55)
+		rock:Destroy()
+	end)
+end
+
+-- Transitions + results -------------------------------------------------------------------------
+
+local function fadeIn(title: string, sub: string)
+	refs.fade.Visible = true
+	refs.fadeTitle.Text = title
+	refs.fadeSub.Text = sub
+	Theme.tween(refs.fade, 0.45, { BackgroundTransparency = 0 })
+	Theme.tween(refs.fadeTitle, 0.45, { TextTransparency = 0 })
+	Theme.tween(refs.fadeSub, 0.45, { TextTransparency = 0 })
+end
+
+local function fadeOut()
+	Theme.tween(refs.fade, 0.6, { BackgroundTransparency = 1 })
+	Theme.tween(refs.fadeTitle, 0.4, { TextTransparency = 1 })
+	Theme.tween(refs.fadeSub, 0.4, { TextTransparency = 1 })
+	task.delay(0.62, function()
+		if refs.fade.BackgroundTransparency > 0.95 then
+			refs.fade.Visible = false
+		end
+	end)
+end
+
+local REASON = {
+	collapse = { "THE CAVE COLLAPSED!", "You were too slow" },
+	crushed = { "CRUSHED!", "A rock knocked you out" },
+	left = { "YOU LEFT THE DIVE", "The haul stayed behind" },
+}
+
+function DiveCtl.start()
+	fxFolder = Instance.new("Folder")
+	fxFolder.Name = "DiveFx"
+	fxFolder.Parent = workspace
+	buildHud()
+	local cam = workspace.CurrentCamera
+	RunService:BindToRenderStep("DiveShake", Enum.RenderPriority.Camera.Value + 1, function()
+		if os.clock() < shakeUntil then
+			local p = shakePower
+			cam.CFrame *= CFrame.new((math.random() - 0.5) * p, (math.random() - 0.5) * p, 0) * CFrame.Angles(0, 0, (math.random() - 0.5) * p * 0.03)
+		else
+			shakePower = 0
+		end
+	end)
+	RunService.Heartbeat:Connect(function(dt)
+		updateHud(dt)
+	end)
+
+	State.onFx("DiveDescend", function(p)
+		fadeIn(p.start and "RIFT DIVE" or `FLOOR {p.floor}`, p.start and "Mine fast. Get out rich." or p.band)
+		Sound.play("RiftStart")
+	end)
+	State.onFx("DiveFloor", function(p)
+		task.wait(0.25)
+		fadeOut()
+		Hud.banner(`FLOOR {p.floor}`, p.start and `{p.band}  ·  {p.time}s until it collapses` or `{p.band}  ·  crystals worth more!`, Dive.band(p.floor).light:Lerp(Color3.fromRGB(60, 30, 100), 0.45), "gem")
+	end)
+	State.onFx("DiveGain", function(p)
+		Hud.floatText(`+{Theme.fmt(p.coins)}`, GOLD, UDim2.fromScale(0.5, 0.4))
+		Sound.play("Collect")
+		if p.egg then
+			Hud.toast(`{p.egg == "RareRift" and "Rare Rift Egg" or "Rift Egg"} found! Extract to keep it`, "pink")
+			Sound.play("Unlock")
+		end
+	end)
+	State.onFx("DiveRocks", function(p)
+		for _, r in p.rocks do
+			dropRock(Vector3.new(r.x, r.y, r.z), p.at, p.r, p.floor)
+		end
+	end)
+	State.onFx("DiveHurt", function()
+		flashVignette(0.8)
+		shake(1.1, 0.3)
+		Sound.play("Crit")
+	end)
+	State.onFx("DiveReady", function(p)
+		if not p.me then
+			Hud.toast(`{p.name} wants to go DEEPER!`, "pink")
+		end
+	end)
+	State.onFx("DiveMate", function(p)
+		local what = p.reason == "extract" and "extracted with their haul" or (p.reason == "quit" and "left" or "lost their haul")
+		Hud.toast(`{p.name} {what}`, p.reason == "extract" and "good" or "info")
+	end)
+	State.onFx("DiveExtract", function(p)
+		local eggs = 0
+		for _, n in p.eggs do
+			eggs += n
+		end
+		local bonus = math.floor((p.bonus - 1) * 100 + 0.5)
+		Hud.banner("EXTRACTED!", `+{Theme.fmt(p.coins)} coins` .. (bonus > 0 and `  (+{bonus}% depth bonus)` or "") .. (eggs > 0 and `  ·  +{eggs} egg{eggs > 1 and "s" or ""}` or ""), Color3.fromRGB(70, 190, 110), "coin")
+		Hud.flyCoins(math.clamp(math.floor(p.coins / 200), 6, 16))
+		Sound.play("Deliver")
+	end)
+	State.onFx("DiveLost", function(p)
+		local r = REASON[p.reason] or REASON.collapse
+		Hud.banner(r[1], p.coins > 0 and `Lost {Theme.fmt(p.coins)} coins  ·  {r[2]}` or r[2], Color3.fromRGB(200, 60, 80), "rebirth")
+		flashVignette(1)
+		shake(1.4, 0.6)
+		refs.fade.Visible = false
+	end)
+end
+
+return DiveCtl

@@ -726,6 +726,9 @@ function IslandService.start()
 			for _, player in Players:GetPlayers() do
 				local root = Guard.root(player)
 				local zone = player:GetAttribute("Zone") or "Meadow"
+				if zone == "Dive" then
+					continue -- the dive service catches its own fallers
+				end
 				if root and root.Position.Y < (Layout.KILL_Y[zone] or 0) then
 					local cf = zone == "Meadow" and IslandService.homeCFrame(player) or zoneArrival(zone)
 					IslandService.teleport(player, cf, zone)

@@ -337,7 +337,7 @@ local function swing(preferMouse: boolean): boolean
 	if not target then
 		return false
 	end
-	if data.backpack.count >= Stats.capacity(data) then
+	if not target:GetAttribute("Dive") and data.backpack.count >= Stats.capacity(data) then
 		if now - lastSwing > 1.5 then
 			lastSwing = now
 			Hud.toast("Backpack full! Sell at a Sell Portal", "bad")
@@ -461,6 +461,7 @@ local ZONE_COLOR = {
 	Meadow = Color3.fromRGB(150, 255, 210),
 	Caverns = Color3.fromRGB(110, 190, 255),
 	Void = Color3.fromRGB(210, 100, 255),
+	Ember = Color3.fromRGB(255, 150, 70),
 }
 
 -- Shards that fly from the crystal into the player, then the backpack pops.

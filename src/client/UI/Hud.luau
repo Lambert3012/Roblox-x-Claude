@@ -62,6 +62,19 @@ function Hud.toast(text: string, tone: string?)
 	end)
 end
 
+-- Moves the toast stack down while something else owns the top center (dive HUD).
+function Hud.setToastTop(y: number)
+	if toastHolder then
+		toastHolder.Position = UDim2.new(0.5, 0, 0, y)
+	end
+end
+
+function Hud.setBannerY(y: number)
+	if refs.banner then
+		refs.banner.Position = UDim2.fromScale(0.5, y)
+	end
+end
+
 -- Banner -------------------------------------------------------------------------------------------
 
 local bannerQueue: { { title: string, sub: string, color: Color3, icon: string? } } = {}

@@ -20,7 +20,17 @@ Layout.MINES = Vector3.new(1150, 96, 0)
 Layout.MINES_R = 92
 Layout.VOID_R = 72
 
-Layout.KILL_Y = { Meadow = 20, Caverns = -10, Void = 150 }
+Layout.KILL_Y = { Meadow = 20, Caverns = -10, Void = 150, Dive = 640 }
+
+-- Rift Dive caves: one per running dive, far away from the islands (closed rock shells in the sky).
+-- Origin = floor center of the cave.
+Layout.DIVE_ORIGIN = Vector3.new(3600, 700, -1800)
+Layout.DIVE_GAP = 720
+function Layout.diveSlot(i: number): Vector3
+	return Layout.DIVE_ORIGIN + Vector3.new(0, 0, (i - 1) * Layout.DIVE_GAP)
+end
+-- the dive gate + lobby pad in the middle of the Crystal Mines quarry
+Layout.DIVE_GATE = Layout.MINES + Vector3.new(6, Layout.SURFACE, 0)
 
 -- Angle of plot i (1-based) around the hub; bridges run along this angle.
 function Layout.plotAngle(i: number): number

@@ -1025,6 +1025,45 @@ local function mineCart(parent: Instance, cf: CFrame, gem: Color3)
 	return m
 end
 
+-- Rift Dive: a big violet gate in the quarry with a rune pad in front of it. Players standing on the
+-- pad start the dive countdown (DiveService); the pad glows brighter while counting down (client).
+local function diveGate(parent: Instance)
+	local m = Kit.model("DiveGate", parent)
+	local pad = G(Layout.DIVE_GATE)
+	local Dive = require(game:GetService("ReplicatedStorage").Shared.Config.Dive)
+	local R = Dive.LOBBY_RADIUS
+	Decor.clearGrass(pad, R + 8, Enum.Material.Ground)
+	local face = CFrame.lookAt(pad, pad - Vector3.new(1, 0, 0)) -- the pad faces the arrival (west)
+	-- gate behind the pad
+	local gate = Decor.riftGate(m, GF(face * CFrame.new(0, 0, R + 5)), 8, Color3.fromRGB(190, 90, 255), Color3.fromRGB(255, 170, 240), Color3.fromRGB(70, 56, 92), "RIFT DIVE", "Stand on the pad · loot it or lose it", nil)
+	gate.Name = "Gate"
+	-- rune pad: stone disc, glowing rim, inner rune ring
+	Kit.part({ Name = "Pad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.2, R * 2, R * 2), CFrame = CFrame.new(pad + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(78, 66, 102), Material = Enum.Material.Slate, Parent = m })
+	Kit.part({ Name = "PadRim", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, R * 2 + 1.2, R * 2 + 1.2), CFrame = CFrame.new(pad + Vector3.new(0, 0.62, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(200, 110, 255), Material = Enum.Material.Neon, Transparency = 0.35, CanCollide = false, Parent = m })
+	Kit.part({ Name = "PadInner", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.22, R * 2 - 1.2, R * 2 - 1.2), CFrame = CFrame.new(pad + Vector3.new(0, 0.64, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(96, 82, 126), Material = Enum.Material.Slate, CanCollide = false, Parent = m })
+	Kit.part({ Name = "PadRune", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.24, R * 1.1, R * 1.1), CFrame = CFrame.new(pad + Vector3.new(0, 0.66, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(255, 150, 230), Material = Enum.Material.Neon, Transparency = 0.55, CanCollide = false, Parent = m })
+	Kit.part({ Name = "PadCore", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.26, R * 0.9, R * 0.9), CFrame = CFrame.new(pad + Vector3.new(0, 0.68, 0)) * CFrame.Angles(0, 0, math.pi / 2), Color = Color3.fromRGB(60, 40, 90), Material = Enum.Material.Slate, CanCollide = false, Parent = m })
+	-- standing stones around the pad (gaps at the front and the gate)
+	for k = 1, 8 do
+		local a = math.rad(k * 45 + 22.5)
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		if dir.X < -0.6 or dir.X > 0.6 then
+			continue
+		end
+		local p = G(pad + dir * (R + 2.5))
+		Kit.part({ Name = "Stone", Size = Vector3.new(1.6, 4.5, 1.2), CFrame = CFrame.lookAt(p + Vector3.new(0, 2, 0), pad + Vector3.new(0, 2, 0)) * CFrame.Angles(0.06, 0, 0), Color = Color3.fromRGB(96, 86, 120), Material = Enum.Material.Slate, Parent = m })
+		Kit.part({ Name = "StoneGem", Shape = Enum.PartType.Ball, Size = Vector3.new(0.8, 0.8, 0.8), CFrame = CFrame.new(p + Vector3.new(0, 4.9, 0)), Color = Color3.fromRGB(230, 140, 255), Material = Enum.Material.Neon, CanCollide = false, Parent = m })
+	end
+	local glow = Kit.part({ Name = "PadLight", Size = Vector3.one, CFrame = CFrame.new(pad + Vector3.new(0, 4, 0)), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
+	local l = Instance.new("PointLight")
+	l.Color = Color3.fromRGB(210, 120, 255)
+	l.Range = 18
+	l.Brightness = 0.8
+	l.Parent = glow
+	Kit.marker("DivePad", CFrame.new(pad + Vector3.new(0, 1, 0)), m, { "DivePad" }, {})
+	return m
+end
+
 local function buildMines(world: Instance)
 	local z = Kit.folder("Mines", world)
 	local c = Layout.MINES
@@ -1133,10 +1172,15 @@ local function buildMines(world: Instance)
 	end
 	sellPortal(z, faceIn(feats.Sell), "Meadow")
 	zonePortal(z, faceIn(feats.Portal), "Meadow", Color3.fromRGB(110, 160, 90), Color3.fromRGB(140, 255, 140), "BACK TO HUB", "Mines")
+	diveGate(z)
 	-- the crystal fields
 	local spots = Kit.folder("CrystalSpots", z)
 	local blockers = { feats.Sell, feats.Portal, Layout.ZONE_SPAWN.Mines }
 	for i, p in ringPositions(top, 8, R * 0.72, 46, 8.5, rng, function(p)
+		local gate = Layout.DIVE_GATE + Vector3.new(6, 0, 0)
+		if (Vector3.new(gate.X, 0, gate.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude < 22 then
+			return true
+		end
 		for _, q in blockers do
 			if (Vector3.new(q.X, 0, q.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude < 15 then
 				return true

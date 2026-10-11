@@ -20,6 +20,12 @@ local STYLES = {
 		core = Color3.fromRGB(255, 140, 255),
 		rock = Color3.fromRGB(40, 30, 60),
 	},
+	-- Rift Dive deep band
+	Ember = {
+		shards = { Color3.fromRGB(255, 120, 60), Color3.fromRGB(255, 200, 80), Color3.fromRGB(255, 80, 110) },
+		core = Color3.fromRGB(255, 230, 160),
+		rock = Color3.fromRGB(60, 40, 36),
+	},
 }
 
 local function part(props: { [string]: any }, parent: Instance): BasePart

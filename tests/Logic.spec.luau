@@ -188,6 +188,24 @@ return function(t: any)
 		end
 	end)
 
+	t.test("rift dive: deeper floors pay more, hit harder and change band", function()
+		local Dive = require(Shared.Config.Dive)
+		for f = 1, 14 do
+			t.ok(Dive.crystalValue(f + 1, false) > Dive.crystalValue(f, false), "value grows at " .. f)
+			t.ok(Dive.crystalValue(f, true) > Dive.crystalValue(f, false), "big pays more")
+			t.ok(Dive.rockInterval(f + 1) <= Dive.rockInterval(f), "rocks get faster")
+			t.ok(Dive.floorTime(f) >= 60 and Dive.floorTime(f) <= 95, "floor time sane")
+			t.ok(Dive.crystalCount(f, 4) <= 22, "crystal cap")
+		end
+		t.eq(Dive.band(1).zone, "Caverns")
+		t.eq(Dive.band(4).zone, "Void")
+		t.eq(Dive.band(7).zone, "Ember")
+		t.eq(Dive.band(40).zone, "Ember")
+		t.eq((Dive.eggDrop(1)), nil)
+		t.eq((Dive.eggDrop(3)), "Rift")
+		t.eq((Dive.eggDrop(6)), "RareRift")
+	end)
+
 	t.test("creature levels: xp curve, bonus multiplier and save migration", function()
 		t.eq(Stats.petLevel({ id = "Pebblit" }), 1)
 		local need1 = Economy.petXpNeed(1)

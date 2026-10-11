@@ -1,0 +1,613 @@
+--!strict
+-- Rift Dive runs. Stand on the dive pad in the Crystal Mines -> short countdown -> everyone on the pad
+-- drops into a fresh collapsing cave. Mine crystals for a haul that is NOT yours yet; the floor timer
+-- runs down while rocks rain from the ceiling. Walk into EXTRACT to bank it (with a depth bonus) or
+-- into DEEPER to risk it for the next, richer floor. Time out or get crushed and the haul is gone.
+--
+-- The haul lives only in server memory. Player attributes drive the client HUD:
+--   DiveRun (run id), DiveFloor, DiveEnds (server time), DiveLoot (coins at risk), DiveEggs, DiveReady
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Dive = require(Shared.Config.Dive)
+local Economy = require(Shared.Config.Economy)
+local Layout = require(Shared.Layout)
+local Stats = require(Shared.Logic.Stats)
+local PlayerData = require(script.Parent.PlayerData)
+local Progress = require(script.Parent.Progress)
+local Guard = require(script.Parent.Guard)
+local CrystalService = require(script.Parent.CrystalService)
+local IslandService = require(script.Parent.IslandService)
+local DiveRoom = require(script.Parent.DiveRoom)
+
+local DiveService = {}
+
+type Haul = { coins: number, eggs: { [string]: number } }
+type Run = {
+	id: number,
+	slot: number,
+	origin: Vector3,
+	floor: number,
+	token: number, -- bumps on every floor change; stale loops stop
+	players: { [Player]: boolean },
+	ready: { [Player]: boolean }, -- stepped into DEEPER, waiting for the others
+	haul: { [Player]: Haul },
+	room: DiveRoom.Room?,
+	endsAt: number, -- os.clock()
+	busy: boolean, -- floor transition in progress
+}
+
+local runs: { [number]: Run } = {}
+local playerRun: { [Player]: Run } = {}
+local slotsUsed: { [number]: boolean } = {}
+local nextRunId = 0
+local rng = Random.new()
+local divesFolder: Folder
+
+local GATE_RANGE = 6.5
+
+local function now(): number
+	return os.clock()
+end
+
+local function serverTime(): number
+	return workspace:GetServerTimeNow()
+end
+
+local function members(run: Run): { Player }
+	local list = {}
+	for p in run.players do
+		table.insert(list, p)
+	end
+	return list
+end
+
+local function fxRun(run: Run, kind: string, payload: any?)
+	for p in run.players do
+		PlayerData.fx(p, kind, payload)
+	end
+end
+
+local function zoneScale(data: any): number
+	return ({ 1, 8, 60 })[Stats.bestZone(data)] or 1
+end
+
+local function setAttrs(player: Player, run: Run?)
+	if not run then
+		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveReady", "DiveParty" } do
+			player:SetAttribute(a, nil)
+		end
+		return
+	end
+	local h = run.haul[player]
+	local eggs = 0
+	for _, n in h and h.eggs or {} do
+		eggs += n
+	end
+	player:SetAttribute("DiveRun", run.id)
+	player:SetAttribute("DiveFloor", run.floor)
+	player:SetAttribute("DiveEnds", serverTime() + math.max(0, run.endsAt - now()))
+	player:SetAttribute("DiveLoot", h and h.coins or 0)
+	player:SetAttribute("DiveEggs", eggs)
+	player:SetAttribute("DiveReady", run.ready[player] or nil)
+	local n = 0
+	for _ in run.players do
+		n += 1
+	end
+	player:SetAttribute("DiveParty", n)
+end
+
+local function exitCFrame(i: number?): CFrame
+	local a = (i or rng:NextInteger(1, 8)) * 0.8
+	local p = Layout.DIVE_GATE + Vector3.new(math.cos(a) * 12 - 6, 5, math.sin(a) * 12)
+	return CFrame.lookAt(p, Vector3.new(Layout.DIVE_GATE.X, p.Y, Layout.DIVE_GATE.Z))
+end
+
+local function sendOut(player: Player)
+	if Guard.root(player) then
+		IslandService.teleport(player, exitCFrame(), "Meadow")
+		player:SetAttribute("Area", "Mines")
+	end
+end
+
+local endRun: (Run) -> ()
+local nextFloor: (Run) -> ()
+
+-- Removes a player from their run. `banked` = extracted (haul paid out), otherwise the haul is lost.
+local function leave(player: Player, reason: string)
+	local run = playerRun[player]
+	if not run then
+		return
+	end
+	local haul = run.haul[player] or { coins = 0, eggs = {} }
+	playerRun[player] = nil
+	run.players[player] = nil
+	run.ready[player] = nil
+	run.haul[player] = nil
+	setAttrs(player, nil)
+	local root = Guard.root(player)
+	if root then
+		root.Anchored = false
+	end
+	if reason == "extract" then
+		local bonus = 1 + Dive.DEPTH_BONUS * (run.floor - 1)
+		local coins = math.floor(haul.coins * bonus)
+		local stored = {}
+		PlayerData.mutate(player, function(data)
+			Progress.addCoins(data, coins)
+			local total = 0
+			for _, n in data.eggs do
+				total += n
+			end
+			for egg, n in haul.eggs do
+				local fit = math.clamp(Economy.MAX_STORED_EGGS - total, 0, n)
+				if fit > 0 then
+					data.eggs[egg] = (data.eggs[egg] or 0) + fit
+					total += fit
+					stored[egg] = fit
+				end
+			end
+			data.stats.diveBest = math.max(data.stats.diveBest or 0, run.floor)
+			Progress.bump(data, "dives", 1)
+			Progress.bump(data, "diveCoins", coins)
+			Progress.addXp(data, 20 * run.floor)
+		end)
+		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor })
+		sendOut(player)
+	elseif reason ~= "quit" then
+		PlayerData.fx(player, "DiveLost", { reason = reason, coins = haul.coins, eggs = haul.eggs, floor = run.floor })
+		if reason ~= "crushed" then
+			sendOut(player)
+		end
+	end
+	for p in run.players do
+		PlayerData.fx(p, "DiveMate", { name = player.DisplayName, reason = reason })
+		setAttrs(p, run)
+	end
+	-- the rest may all be waiting at DEEPER already
+	if next(run.players) == nil then
+		endRun(run)
+	elseif not run.busy then
+		local allReady = true
+		for p in run.players do
+			if not run.ready[p] then
+				allReady = false
+			end
+		end
+		if allReady then
+			task.spawn(nextFloor, run)
+		end
+	end
+end
+
+-- Damage per second the party deals with plain hits; crystals scale with it so every player level
+-- gets the same "a few seconds per crystal" feel.
+local function partyDps(run: Run): number
+	local dps = 0
+	for p in run.players do
+		local data = PlayerData.get(p)
+		if data then
+			dps += Stats.damage(data) / math.max(Stats.cooldown(data), 0.1)
+		end
+	end
+	return math.max(dps, 1)
+end
+
+local function onCrystalBreak(run: Run, floor: number, big: boolean, c: any)
+	if run.floor ~= floor then
+		return
+	end
+	local total = 0
+	for _, d in c.contrib do
+		total += d
+	end
+	local luckyMul = c.lucky and (CrystalService.LUCKY_VALUE :: any)[c.lucky] or 1
+	for player, dmg in c.contrib do
+		if not run.players[player] then
+			continue
+		end
+		local share = math.clamp(dmg / math.max(total, 1), 0, 1)
+		local data = PlayerData.get(player)
+		if not data then
+			continue
+		end
+		local h = run.haul[player]
+		local pets = Stats.petBonuses(data)
+		local coins = math.max(1, math.floor(Dive.crystalValue(floor, big) * zoneScale(data) * (1 + pets.Sell / 100) * luckyMul * share + 0.5))
+		h.coins += coins
+		local egg: string? = nil
+		if share >= 0.3 then
+			local id, chance = Dive.eggDrop(floor)
+			if id and rng:NextNumber() < chance * (c.lucky and 4 or 1) then
+				h.eggs[id] = (h.eggs[id] or 0) + 1
+				egg = id
+			end
+		end
+		PlayerData.mutate(player, function(d)
+			Progress.bump(d, "mined", 1)
+			Progress.petXp(player, d, d.equipped, (Economy.PetLevel.BREAK_XP.Caverns or 1) * (big and 2 or 1) * (c.lucky and 3 or 1))
+			Progress.addXp(d, math.floor((big and 10 or 4) * (1 + floor * 0.25)))
+		end)
+		PlayerData.fx(player, "DiveGain", { coins = coins, total = h.coins, pos = c.pos, egg = egg, lucky = c.lucky, zone = c.zone })
+		setAttrs(player, run)
+	end
+end
+
+local function spawnCrystals(run: Run)
+	local room = run.room :: DiveRoom.Room
+	local floor = run.floor
+	local band = Dive.band(floor)
+	local n = 0
+	for _ in run.players do
+		n += 1
+	end
+	local want = Dive.crystalCount(floor, n)
+	local dps = partyDps(run)
+	local folder = room.folder:FindFirstChild("Crystals") or Instance.new("Folder")
+	folder.Name = "Crystals"
+	folder.Parent = room.folder
+	for i, spot in room.crystals do
+		if i > want then
+			break
+		end
+		local hp = dps * Dive.breakSeconds(floor, spot.big)
+		CrystalService.addDive(run.id, spot.big and "CavernBig" or "Cavern", band.zone, spot.pos, hp, folder, function(c)
+			onCrystalBreak(run, floor, spot.big, c)
+		end)
+	end
+end
+
+-- Falling rocks: telegraphed rings on the floor (some aimed at players), damage on impact.
+local function rockLoop(run: Run, token: number)
+	local floor = run.floor
+	local started = now()
+	task.wait(5) -- a calm moment after landing
+	while run.token == token and runs[run.id] do
+		local left = run.endsAt - now()
+		local collapsing = left <= Dive.COLLAPSE_WARNING
+		task.wait(Dive.rockInterval(floor) * (collapsing and 0.55 or 1) * rng:NextNumber(0.8, 1.2))
+		if run.token ~= token or run.busy then
+			continue
+		end
+		local room = run.room
+		if not room then
+			continue
+		end
+		local targets: { Vector3 } = {}
+		for p in run.players do
+			local root = Guard.root(p)
+			-- nobody gets targeted in the first seconds of a floor
+			if root and not run.ready[p] and now() - started > 10 and rng:NextNumber() < Dive.aimChance(floor) then
+				-- lead the target a little so standing still is the worst idea
+				local v = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+				table.insert(targets, Vector3.new(root.Position.X, run.origin.Y, root.Position.Z) + v * 0.35)
+			end
+		end
+		local count = Dive.rocksPerWave(floor) + (collapsing and 2 or 0)
+		for _ = 1, count do
+			if #room.floorSpots > 0 then
+				table.insert(targets, room.floorSpots[rng:NextInteger(1, #room.floorSpots)])
+			end
+		end
+		local impactAt = serverTime() + Dive.ROCK_WARN
+		local list = {}
+		for _, t in targets do
+			table.insert(list, { x = t.X, y = run.origin.Y, z = t.Z })
+		end
+		fxRun(run, "DiveRocks", { at = impactAt, r = Dive.ROCK_RADIUS, rocks = list, floor = floor })
+		task.delay(Dive.ROCK_WARN, function()
+			if run.token ~= token then
+				return
+			end
+			for p in run.players do
+				local root = Guard.root(p)
+				if not root or run.ready[p] then
+					continue
+				end
+				for _, t in targets do
+					local d = Vector3.new(root.Position.X - t.X, 0, root.Position.Z - t.Z).Magnitude
+					if d <= Dive.ROCK_RADIUS and math.abs(root.Position.Y - run.origin.Y) < 14 then
+						local hum = (p.Character :: Model):FindFirstChildOfClass("Humanoid")
+						if hum then
+							hum:TakeDamage(Dive.rockDamage(floor))
+							PlayerData.fx(p, "DiveHurt", { hp = hum.Health })
+						end
+						break
+					end
+				end
+			end
+		end)
+	end
+end
+
+local function placePlayers(run: Run)
+	local room = run.room :: DiveRoom.Room
+	local i = 0
+	for p in run.players do
+		i += 1
+		local offset = Vector3.new(0, 0, (i - 1) * 4 - 6)
+		IslandService.teleport(p, room.spawn + offset, "Dive")
+		p:SetAttribute("Area", "Dive")
+	end
+end
+
+local function buildFloor(run: Run)
+	run.token += 1
+	CrystalService.clearDive(run.id)
+	local old = run.room
+	run.room = DiveRoom.build(run.origin, run.floor, rng:NextInteger(1, 1e9), divesFolder:FindFirstChild("Run" .. run.id) :: Instance)
+	if old then
+		-- build() already cleared the terrain; drop the old floor's parts
+		old.folder:Destroy()
+	end
+	spawnCrystals(run)
+	run.ready = {}
+	run.endsAt = now() + Dive.floorTime(run.floor)
+	task.spawn(rockLoop, run, run.token)
+end
+
+nextFloor = function(run: Run)
+	if run.busy or not runs[run.id] then
+		return
+	end
+	run.busy = true
+	run.floor += 1
+	fxRun(run, "DiveDescend", { floor = run.floor, band = Dive.band(run.floor).name })
+	-- freeze everyone while the next cave is carved (the screen is black on clients)
+	for p in run.players do
+		local root = Guard.root(p)
+		if root then
+			root.Anchored = true
+		end
+	end
+	task.wait(0.7)
+	buildFloor(run)
+	placePlayers(run)
+	task.wait(0.15)
+	for p in run.players do
+		local root = Guard.root(p)
+		if root then
+			root.Anchored = false
+		end
+		setAttrs(p, run)
+	end
+	run.busy = false
+	fxRun(run, "DiveFloor", { floor = run.floor, band = Dive.band(run.floor).name, time = Dive.floorTime(run.floor) })
+end
+
+endRun = function(run: Run)
+	if not runs[run.id] then
+		return
+	end
+	runs[run.id] = nil
+	run.token += 1
+	for _, p in members(run) do
+		leave(p, "quit")
+	end
+	CrystalService.clearDive(run.id)
+	DiveRoom.clear(run.origin, divesFolder:FindFirstChild("Run" .. run.id))
+	slotsUsed[run.slot] = nil
+end
+
+local function startRun(party: { Player }): boolean
+	local slot = nil
+	for i = 1, Dive.SLOTS do
+		if not slotsUsed[i] then
+			slot = i
+			break
+		end
+	end
+	if not slot then
+		for _, p in party do
+			PlayerData.toast(p, "All rift caves are busy - try again in a moment!", "bad")
+		end
+		return false
+	end
+	slotsUsed[slot] = true
+	nextRunId += 1
+	local run: Run = {
+		id = nextRunId,
+		slot = slot,
+		origin = Layout.diveSlot(slot),
+		floor = 1,
+		token = 0,
+		players = {},
+		ready = {},
+		haul = {},
+		room = nil,
+		endsAt = 0,
+		busy = true,
+	}
+	runs[run.id] = run
+	local f = Instance.new("Folder")
+	f.Name = "Run" .. run.id
+	f.Parent = divesFolder
+	for _, p in party do
+		run.players[p] = true
+		run.haul[p] = { coins = 0, eggs = {} }
+		playerRun[p] = run
+		local root = Guard.root(p)
+		if root then
+			root.Anchored = true
+		end
+	end
+	fxRun(run, "DiveDescend", { floor = 1, band = Dive.band(1).name, start = true })
+	task.wait(0.7)
+	buildFloor(run)
+	placePlayers(run)
+	task.wait(0.15)
+	for p in run.players do
+		local root = Guard.root(p)
+		if root then
+			root.Anchored = false
+		end
+		setAttrs(p, run)
+	end
+	run.busy = false
+	fxRun(run, "DiveFloor", { floor = 1, band = Dive.band(1).name, time = Dive.floorTime(1), start = true })
+	return true
+end
+
+-- Gates, timer, strays. Runs 5x a second.
+local function tick()
+	for _, run in runs do
+		if run.busy or not run.room then
+			continue
+		end
+		local room = run.room
+		for _, p in members(run) do
+			local root = Guard.root(p)
+			if not root then
+				continue
+			end
+			-- left the cave some other way (home button, fell out): the haul stays behind
+			if (root.Position - run.origin).Magnitude > 220 then
+				leave(p, "left")
+				continue
+			end
+			if root.Position.Y < run.origin.Y - 25 then
+				IslandService.teleport(p, room.spawn, "Dive")
+			end
+			if (root.Position - (room.extract + Vector3.new(0, 4, 0))).Magnitude < GATE_RANGE then
+				leave(p, "extract")
+			elseif not run.ready[p] and (root.Position - (room.deeper + Vector3.new(0, 4, 0))).Magnitude < GATE_RANGE then
+				run.ready[p] = true
+				setAttrs(p, run)
+				for q in run.players do
+					PlayerData.fx(q, "DiveReady", { name = p.DisplayName, me = q == p })
+				end
+			end
+		end
+		if not runs[run.id] or run.busy then
+			continue
+		end
+		local waiting, open = 0, 0
+		for p in run.players do
+			if run.ready[p] then
+				waiting += 1
+			else
+				open += 1
+			end
+		end
+		if waiting > 0 and open == 0 then
+			task.spawn(nextFloor, run)
+		elseif now() >= run.endsAt then
+			-- the cave comes down on everyone who did not pick a gate
+			for _, p in members(run) do
+				if not run.ready[p] then
+					leave(p, "collapse")
+				end
+			end
+			if runs[run.id] and next(run.players) ~= nil and not run.busy then
+				task.spawn(nextFloor, run)
+			end
+		end
+	end
+end
+
+-- Lobby pad: anyone standing on it starts (or joins) the countdown.
+local lobbyEnds: number? = nil
+local function lobbyTick()
+	local onPad = {}
+	for _, p in Players:GetPlayers() do
+		if playerRun[p] or not PlayerData.isLoaded(p) then
+			continue
+		end
+		local root = Guard.root(p)
+		if root then
+			local d = Vector3.new(root.Position.X - Layout.DIVE_GATE.X, 0, root.Position.Z - Layout.DIVE_GATE.Z).Magnitude
+			if d <= Dive.LOBBY_RADIUS and math.abs(root.Position.Y - Layout.DIVE_GATE.Y) < 12 then
+				table.insert(onPad, p)
+			end
+		end
+	end
+	workspace:SetAttribute("DiveLobbyCount", #onPad)
+	if #onPad == 0 then
+		lobbyEnds = nil
+		workspace:SetAttribute("DiveLobbyEnds", nil)
+		return
+	end
+	if not lobbyEnds then
+		lobbyEnds = serverTime() + Dive.LOBBY_COUNTDOWN
+		workspace:SetAttribute("DiveLobbyEnds", lobbyEnds)
+	end
+	if serverTime() >= (lobbyEnds :: number) then
+		lobbyEnds = nil
+		workspace:SetAttribute("DiveLobbyEnds", nil)
+		local party = {}
+		for i = 1, math.min(#onPad, Dive.MAX_PARTY) do
+			table.insert(party, onPad[i])
+		end
+		task.spawn(startRun, party)
+	end
+end
+
+function DiveService.runOf(player: Player): any
+	return playerRun[player]
+end
+
+function DiveService.start()
+	divesFolder = Instance.new("Folder")
+	divesFolder.Name = "Dives"
+	divesFolder.Parent = workspace
+	Players.PlayerRemoving:Connect(function(p)
+		leave(p, "quit")
+	end)
+	local function hookCharacter(p: Player, char: Model)
+		local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
+		if hum then
+			hum.Died:Connect(function()
+				if playerRun[p] then
+					leave(p, "crushed")
+				end
+			end)
+		end
+	end
+	local function onPlayer(p: Player)
+		p.CharacterAdded:Connect(function(c)
+			hookCharacter(p, c)
+		end)
+		if p.Character then
+			task.spawn(hookCharacter, p, p.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, p in Players:GetPlayers() do
+		onPlayer(p)
+	end
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			local ok, err = pcall(tick)
+			if not ok then
+				warn("[Dive] " .. tostring(err))
+			end
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			local ok, err = pcall(lobbyTick)
+			if not ok then
+				warn("[Dive] lobby " .. tostring(err))
+			end
+		end
+	end)
+end
+
+-- Dev helpers
+DiveService.debugStart = startRun
+DiveService.debugNext = function(p: Player)
+	local run = playerRun[p]
+	if run then
+		task.spawn(nextFloor, run)
+	end
+end
+DiveService.debugLeave = leave
+DiveService.debugRuns = function()
+	return runs
+end
+
+return DiveService

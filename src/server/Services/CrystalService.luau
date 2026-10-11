@@ -52,6 +52,8 @@ type Crystal = {
 	seed: number,
 	lucky: string?,
 	range: number?,
+	dive: number?, -- Rift Dive run id: pays into the run's haul via onBreak, never respawns
+	onBreak: ((any) -> ())?,
 }
 
 local crystals: { [number]: Crystal } = {}
@@ -132,6 +134,10 @@ local function spawnCrystal(c: Crystal)
 end
 
 local function payout(c: Crystal)
+	if c.onBreak then
+		c.onBreak(c)
+		return
+	end
 	local def = Economy.Crystals[c.kind]
 	local valueMul = (c.lucky and LUCKY[c.lucky].value or 1) * (os.clock() < rushUntil and 2 or 1)
 	local total = 0
@@ -236,7 +242,7 @@ local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean, c
 		-- chain lightning: up to 3 nearby crystals take half their health
 		local targets = {}
 		for _, o in crystals do
-			if o.alive and o ~= c and o.zone == c.zone and (o.pos - c.pos).Magnitude <= SURGE_CHAIN_RANGE then
+			if o.alive and o ~= c and o.zone == c.zone and o.dive == c.dive and (o.pos - c.pos).Magnitude <= SURGE_CHAIN_RANGE then
 				table.insert(targets, o)
 			end
 		end
@@ -262,6 +268,10 @@ local function damage(c: Crystal, player: Player, dmg: number, byPet: boolean, c
 			p:SetAttribute("PetTarget", nil)
 		end
 	end
+	if c.dive then
+		crystals[c.id] = nil
+		return true
+	end
 	task.delay(os.clock() < rushUntil and 0.6 or Economy.Crystals[c.kind].respawn, function()
 		spawnCrystal(c)
 	end)
@@ -280,8 +290,11 @@ local function onMine(player: Player, target: any): string?
 		return "no crystal"
 	end
 	local data = PlayerData.get(player)
-	if not data or not data.zones[c.zone] then
+	if not data or (not c.dive and not data.zones[c.zone]) then
 		return "zone"
+	end
+	if c.dive and player:GetAttribute("DiveRun") ~= c.dive then
+		return "dive"
 	end
 	if not Guard.near(player, c.pos + Vector3.new(0, 3, 0), c.range or MINE_RANGE) then
 		return "range"
@@ -292,7 +305,7 @@ local function onMine(player: Player, target: any): string?
 		return "cooldown"
 	end
 	lastHit[player] = now
-	if data.backpack.count >= Stats.capacity(data) then
+	if not c.dive and data.backpack.count >= Stats.capacity(data) then
 		if Guard.rate(player, "fullToast", 2.5) then
 			PlayerData.fx(player, "BackpackFull")
 		end
@@ -329,7 +342,7 @@ local function petTick()
 			player:SetAttribute("PetTarget", nil)
 			continue
 		end
-		if not Guard.near(player, c.pos, PET_RANGE) or data.backpack.count >= Stats.capacity(data) then
+		if not Guard.near(player, c.pos, PET_RANGE) or (not c.dive and data.backpack.count >= Stats.capacity(data)) then
 			continue
 		end
 		local power = Stats.upgradeValue(data, "Power")
@@ -554,6 +567,74 @@ function CrystalService.startTitans()
 	end)
 end
 CrystalService.debugTitan = spawnTitan
+
+-- Rift Dive crystals -------------------------------------------------------------------------------
+local nextDiveId = 200000
+
+-- Spawns a one-shot crystal for a dive run. onBreak(c) receives the crystal with c.contrib filled.
+function CrystalService.addDive(run: number, kind: string, zone: string, pos: Vector3, hp: number, parent: Instance, onBreak: (any) -> ()): number
+	nextDiveId += 1
+	local c: Crystal = {
+		id = nextDiveId,
+		kind = kind,
+		zone = zone,
+		pos = pos,
+		hp = hp,
+		maxHp = hp,
+		alive = true,
+		model = nil,
+		contrib = {},
+		seed = nextDiveId * 7,
+		lucky = nil,
+		dive = run,
+		onBreak = onBreak,
+	}
+	local roll = rng:NextNumber()
+	if roll < LUCKY.Rainbow.chance * 1.5 then
+		c.lucky = "Rainbow"
+	elseif roll < (LUCKY.Rainbow.chance + LUCKY.Golden.chance) * 1.5 then
+		c.lucky = "Golden"
+	end
+	if c.lucky then
+		c.hp *= LUCKY[c.lucky].hp
+		c.maxHp = c.hp
+	end
+	local model = CrystalModel.build(kind, zone, pos, c.seed, c.lucky)
+	model:SetAttribute("CrystalId", c.id)
+	model:SetAttribute("Kind", kind)
+	model:SetAttribute("Zone", zone)
+	model:SetAttribute("HP", c.hp)
+	model:SetAttribute("MaxHP", c.maxHp)
+	model:SetAttribute("Lucky", c.lucky)
+	model:SetAttribute("Dive", run)
+	model.Parent = parent
+	CollectionService:AddTag(model, "Crystal")
+	c.model = model
+	crystals[c.id] = c
+	return c.id
+end
+
+CrystalService.LUCKY_VALUE = { Golden = LUCKY.Golden.value, Rainbow = LUCKY.Rainbow.value }
+
+-- Removes every crystal of a dive run (floor change / run end).
+function CrystalService.clearDive(run: number)
+	for id, c in crystals do
+		if c.dive == run then
+			c.alive = false
+			if c.model then
+				c.model:Destroy()
+				c.model = nil
+			end
+			crystals[id] = nil
+		end
+	end
+	for p, t in petTarget do
+		if not crystals[t.id] then
+			petTarget[p] = nil
+			p:SetAttribute("PetTarget", nil)
+		end
+	end
+end
 
 -- Test helpers
 function CrystalService.debugList(): { Crystal }
