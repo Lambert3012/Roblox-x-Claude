@@ -105,6 +105,18 @@ function Sound.setMusic(name: string)
 	end
 end
 
+-- Playback speed of the dive/boss tracks (faster + higher while the cave collapses).
+local tempo = 1
+function Sound.setTempo(speed: number)
+	if speed == tempo then
+		return
+	end
+	tempo = speed
+	for _, s in tracks do
+		TweenService:Create(s, TweenInfo.new(0.8, Enum.EasingStyle.Sine), { PlaybackSpeed = speed }):Play()
+	end
+end
+
 -- Looping cave ambience under the dive music.
 function Sound.setAmbience(on: boolean)
 	ambienceOn = on

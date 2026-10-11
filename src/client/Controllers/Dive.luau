@@ -220,6 +220,7 @@ local function updateHud(dt: number)
 		caveLighting(nil)
 		Sound.setMusic("main")
 		Sound.setAmbience(false)
+		Sound.setTempo(1)
 	end
 	if run then
 		local floor = player:GetAttribute("DiveFloor") or 1
@@ -300,6 +301,8 @@ local function updateHud(dt: number)
 				Sound.play("Rumble")
 			end
 		end
+		-- the music races while the cave comes down
+		Sound.setTempo(if collapsing then 1.12 else 1)
 	end
 	-- downed overlay + revive markers over downed teammates
 	local downEnds = player:GetAttribute("DiveDowned")
