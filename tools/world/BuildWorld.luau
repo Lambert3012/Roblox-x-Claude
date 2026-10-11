@@ -1109,6 +1109,9 @@ local function diveGate(parent: Instance)
 	local bp = G(pad + Vector3.new(-6, 0, -18))
 	local arrival = Layout.ZONE_SPAWN.Mines
 	leaderboard(m, CFrame.lookAt(bp, Vector3.new(arrival.X, bp.Y, arrival.Z)), "DEEPEST DIVERS", "diveBest", Color3.fromRGB(220, 140, 255), "Floor ")
+	-- today's Daily Rift board right next to it (a new board every UTC day)
+	local dp = G(pad + Vector3.new(-6, 0, -32))
+	leaderboard(m, CFrame.lookAt(dp, Vector3.new(arrival.X, dp.Y, arrival.Z)), "TODAY'S DAILY RIFT", "dailyRift", Color3.fromRGB(255, 210, 90), "Floor ")
 	return m
 end
 
@@ -1227,6 +1230,11 @@ local function buildMines(world: Instance)
 	for i, p in ringPositions(top, 8, R * 0.72, 46, 8.5, rng, function(p)
 		local gate = Layout.DIVE_GATE + Vector3.new(6, 0, 0)
 		if (Vector3.new(gate.X, 0, gate.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude < 22 then
+			return true
+		end
+		-- the dive leaderboards next to the pad
+		local boards = Layout.DIVE_GATE + Vector3.new(-6, 0, -25)
+		if (Vector3.new(boards.X, 0, boards.Z) - Vector3.new(p.X, 0, p.Z)).Magnitude < 16 then
 			return true
 		end
 		for _, q in blockers do

@@ -22,6 +22,7 @@ local DiveCtl = {}
 
 local GOLD = Color3.fromRGB(255, 208, 70)
 local DANGER = Color3.fromRGB(255, 70, 80)
+local DAILY = Color3.fromRGB(255, 210, 90)
 
 local refs: { [string]: any } = {}
 local fxFolder: Folder
@@ -105,6 +106,10 @@ local function buildHud()
 	Theme.list(Enum.FillDirection.Horizontal, 8, Enum.HorizontalAlignment.Center).Parent = picker
 	refs.picker = picker
 	refs.pickerKey = ""
+	local dailyBox = Theme.glass({ Name = "DailyInfo", Size = UDim2.fromOffset(820, 40), Position = UDim2.fromScale(0.5, 0.28) + UDim2.fromOffset(0, 142), AnchorPoint = Vector2.new(0.5, 0.5), Color = Color3.fromRGB(60, 36, 20), Radius = 14, Parent = gui })
+	dailyBox.Visible = false
+	refs.dailyBox = dailyBox
+	refs.dailyInfo = Theme.text({ Size = UDim2.new(1, -24, 1, -10), Position = UDim2.fromOffset(12, 5), Text = "", TextColor3 = DAILY, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 19, Parent = dailyBox })
 
 	-- full-screen layers: black fade for floor changes, red vignette for danger
 	local fade = new("Frame", { Name = "DiveFade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(8, 4, 16), BackgroundTransparency = 1, Visible = false, ZIndex = 40, Parent = Hud.overlay })
@@ -236,7 +241,7 @@ local function updateHud(dt: number)
 		local band = Dive.band(floor)
 		local mod = Dive.ModById[player:GetAttribute("DiveMod") or ""]
 		refs.floor.Text = `FLOOR {floor}`
-		refs.band.Text = string.upper(band.name) .. (mod and `  ·  {string.upper(mod.name)}` or "")
+		refs.band.Text = (player:GetAttribute("DiveDaily") and "DAILY RIFT  ·  " or "") .. string.upper(band.name) .. (mod and `  ·  {string.upper(mod.name)}` or "")
 		refs.band.TextColor3 = mod and mod.color or Color3.fromRGB(190, 170, 255)
 		local total = Dive.floorTime(floor) * (mod and mod.time or 1)
 		local left = math.max(0, (player:GetAttribute("DiveEnds") or now) - now)
@@ -346,11 +351,13 @@ local function updateHud(dt: number)
 	-- lobby countdown when standing near the pad
 	local lobbyEnds = workspace:GetAttribute("DiveLobbyEnds")
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local nearPad = root and (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(Layout.DIVE_GATE.X, 0, Layout.DIVE_GATE.Z)).Magnitude <= Dive.LOBBY_RADIUS + 0.5
+	local padDist = root and (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(Layout.DIVE_GATE.X, 0, Layout.DIVE_GATE.Z)).Magnitude or math.huge
+	local nearPad = padDist <= Dive.LOBBY_RADIUS + 0.5
 	if not run and lobbyEnds and nearPad then
 		local left = math.max(0, lobbyEnds - now)
 		local n = workspace:GetAttribute("DiveLobbyCount") or 1
-		local txt = left > 0.4 and `DIVING IN {math.ceil(left)}...` or "DIVE!"
+		local daily = workspace:GetAttribute("DiveLobbyDaily") == true
+		local txt = left > 0.4 and `{daily and "DAILY RIFT" or "DIVING"} IN {math.ceil(left)}...` or "DIVE!"
 		if refs.lobby.Text ~= txt then
 			refs.lobbyScale.Scale = 1.35
 			Theme.tween(refs.lobbyScale, 0.3, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -359,8 +366,12 @@ local function updateHud(dt: number)
 		refs.lobby.Text = txt
 		refs.lobbySub.Text = n > 1 and `{n} divers on the pad  ·  step off to cancel` or "Step off the pad to cancel  ·  friends can join now"
 		local start = workspace:GetAttribute("DiveLobbyStart") or 1
-		if start > 1 then
+		if daily then
+			refs.lobbySub.Text = "Today's Daily Rift  ·  " .. refs.lobbySub.Text
+		elseif start > 1 then
 			refs.lobbySub.Text = `Starting on FLOOR {start}  ·  ` .. refs.lobbySub.Text
+		elseif (State.data and State.data.diveDaily) and n > 1 then
+			refs.lobbySub.Text = "Not everyone picked DAILY - normal dive  ·  " .. refs.lobbySub.Text
 		end
 		refs.lobby.Visible = true
 		refs.lobbySub.Visible = true
@@ -368,13 +379,28 @@ local function updateHud(dt: number)
 		refs.lobby.Visible = false
 		refs.lobbySub.Visible = false
 	end
-	-- start floor buttons while standing on (or next to) the pad
+	-- start floor / Daily Rift buttons while standing on or around the pad (pick before stepping on)
 	local data = State.data
 	local cp = data and data.diveCheckpoint or 1
-	local showPicker = not run and nearPad and cp > 1
+	local showPicker = not run and padDist <= Dive.LOBBY_RADIUS + 7 and data ~= nil
 	refs.picker.Visible = showPicker == true
+	refs.dailyBox.Visible = showPicker == true and data.diveDaily == true
+	if refs.dailyBox.Visible then
+		local day = Dive.today()
+		local relic = (Dive :: any).RelicById[Dive.dailyRelic(day)]
+		local best = Dive.dailyBest(data, day)
+		local resetIn = (day + 1) * 86400 - os.time()
+		local nextTier = nil
+		for i, t in Dive.DAILY_TIERS do
+			if i > ((data.dailyRift and data.dailyRift.day == day) and data.dailyRift.paid or 0) then
+				nextTier = t
+				break
+			end
+		end
+		refs.dailyInfo.Text = `Blessing: {relic and relic.name or "?"}  ·  ` .. (if best > 0 then `your best today: floor {best}` else "no run yet today") .. (if nextTier then `  ·  extract on floor {nextTier.floor}+ for +{nextTier.shards} shards` .. (nextTier.egg and " + egg" or "") else "  ·  all rewards claimed!") .. `  ·  new rift in {string.format("%d:%02d", resetIn // 3600, (resetIn % 3600) // 60)}`
+	end
 	if showPicker then
-		local key = `{cp}:{data.diveStart}`
+		local key = `{cp}:{data.diveStart}:{data.diveDaily}`
 		if refs.pickerKey ~= key then
 			refs.pickerKey = key
 			for _, c in refs.picker:GetChildren() do
@@ -387,12 +413,16 @@ local function updateHud(dt: number)
 			while f <= cp do
 				order += 1
 				local floor = f
-				local chosen = (data.diveStart or 1) == floor
-				Theme.button({ Size = UDim2.fromOffset(130, 46), Color = chosen and Color3.fromRGB(190, 110, 255) or C.grey, Text = `Floor {floor}`, TextSize = 18, LayoutOrder = order, Parent = refs.picker }, function()
+				local chosen = not data.diveDaily and (data.diveStart or 1) == floor
+				Theme.button({ Size = UDim2.fromOffset(130, 46), Color = chosen and Color3.fromRGB(190, 110, 255) or C.grey, Text = if cp > 1 then `Floor {floor}` else "Normal Dive", TextSize = 18, LayoutOrder = order, Parent = refs.picker }, function()
 					State.call("DiveForge", "start", floor)
 				end)
 				f += 5
 			end
+			-- Daily Rift: same caves for everyone today, own leaderboard + daily rewards
+			Theme.button({ Size = UDim2.fromOffset(150, 46), Color = data.diveDaily and Color3.fromRGB(230, 170, 40) or C.grey, Text = "DAILY RIFT", TextSize = 18, LayoutOrder = order + 1, Parent = refs.picker }, function()
+				State.call("DiveForge", "daily", true)
+			end)
 		end
 	end
 	-- vignette: collapse pulse + hit flashes
@@ -662,7 +692,7 @@ function DiveCtl.start()
 	RunService.RenderStepped:Connect(animateBlooms)
 
 	State.onFx("DiveDescend", function(p)
-		fadeIn(p.start and "RIFT DIVE" or `FLOOR {p.floor}`, p.start and "Mine fast. Get out rich." or p.band)
+		fadeIn(p.start and (p.daily and "DAILY RIFT" or "RIFT DIVE") or `FLOOR {p.floor}`, p.start and (p.daily and "Same cave for everyone today. How deep can you go?" or "Mine fast. Get out rich.") or p.band)
 		Sound.play("RiftStart")
 	end)
 	State.onFx("DiveFloor", function(p)
@@ -708,6 +738,12 @@ function DiveCtl.start()
 		local mod = Dive.ModById[p.mod or ""]
 		if mod then
 			Hud.banner(string.upper(mod.name) .. "!", mod.desc, mod.color:Lerp(Color3.fromRGB(40, 20, 60), 0.35), "star")
+		end
+		if p.daily and p.start then
+			local r = (Dive :: any).RelicById[Dive.dailyRelic(Dive.today())]
+			if r then
+				Hud.banner("DAILY BLESSING: " .. string.upper(r.name), r.desc, r.color:Lerp(Color3.fromRGB(40, 20, 70), 0.4), r.icon)
+			end
 		end
 		if p.vault then
 			task.delay(2.8, function()
@@ -907,6 +943,17 @@ function DiveCtl.start()
 		Hud.banner("EXTRACTED!", `+{Theme.fmt(p.coins)} coins` .. (bonus > 0 and `  (+{bonus}% depth)` or "") .. (eggs > 0 and `  ·  +{eggs} egg{eggs > 1 and "s" or ""}` or "") .. ((p.shards or 0) > 0 and `  ·  +{p.shards} Rift Shards` or ""), Color3.fromRGB(70, 190, 110), "coin")
 		Hud.flyCoins(math.clamp(math.floor(p.coins / 200), 6, 16))
 		Sound.play("Deliver")
+		local d = p.daily
+		if d then
+			local newBest = d.floor > d.prev
+			Hud.banner(`DAILY RIFT: FLOOR {d.floor}`, newBest and (d.prev > 0 and `New best today! (was floor {d.prev})` or "Your score is on today's board!") or `Today's best stays floor {d.prev}`, Color3.fromRGB(200, 140, 30), "star")
+			for i, r in d.rewards do
+				task.delay(2.4 + i * 1.6, function()
+					Hud.toast(`Daily reward (floor {r.floor}): +{r.shards} Rift Shards` .. (r.egg and `  +1 {r.egg == "RareRift" and "Rare Rift Egg" or "Rift Egg"}` or ""), "gold")
+					Sound.play("Unlock")
+				end)
+			end
+		end
 	end)
 	State.onFx("DiveLost", function(p)
 		local r = REASON[p.reason] or REASON.collapse

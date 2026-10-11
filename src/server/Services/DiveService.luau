@@ -51,6 +51,7 @@ type Run = {
 	secondWindUsed: { [Player]: boolean },
 	downed: { [Player]: { endsAt: number, progress: number } }, -- knocked down, waiting for a revive
 	forceDown: boolean?, -- dev: allow going down while solo
+	daily: number?, -- UTC day of a Daily Rift run (fixed caves + modifiers, blessing relic)
 }
 
 local runs: { [number]: Run } = {}
@@ -90,7 +91,7 @@ end
 
 local function setAttrs(player: Player, run: Run?)
 	if not run then
-		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveShards", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP", "DiveMod", "DiveStart" } do
+		for _, a in { "DiveRun", "DiveFloor", "DiveEnds", "DiveLoot", "DiveEggs", "DiveShards", "DiveReady", "DiveParty", "DiveBoss", "DiveBossHP", "DiveMod", "DiveStart", "DiveDaily" } do
 			player:SetAttribute(a, nil)
 		end
 		return
@@ -114,6 +115,7 @@ local function setAttrs(player: Player, run: Run?)
 	player:SetAttribute("DiveParty", n)
 	player:SetAttribute("DiveMod", run.mod and run.mod.id or nil)
 	player:SetAttribute("DiveStart", run.startFloor)
+	player:SetAttribute("DiveDaily", run.daily ~= nil or nil)
 	local boss = run.boss
 	player:SetAttribute("DiveBoss", boss and boss.alive and Dive.boss(run.floor).name or nil)
 	player:SetAttribute("DiveBossHP", boss and boss.alive and math.clamp(boss.hp / boss.maxHp, 0, 1) or nil)
@@ -281,6 +283,7 @@ local function leave(player: Player, reason: string)
 		local coins = math.floor(haul.coins * bonus)
 		local shards = haul.shards + (if run.floor > run.startFloor then Dive.extractShards(run.floor) else 0)
 		local stored = {}
+		local daily: any = nil
 		PlayerData.mutate(player, function(data)
 			Progress.addCoins(data, coins)
 			data.shards += shards
@@ -301,8 +304,30 @@ local function leave(player: Player, reason: string)
 			Progress.bump(data, "dives", 1)
 			Progress.bump(data, "diveCoins", coins)
 			Progress.addXp(data, 20 * run.floor)
+			-- Daily Rift: today's best floor + reward tiers (each pays once per day)
+			if run.daily then
+				local dr = data.dailyRift
+				if dr.day ~= run.daily then
+					dr.day, dr.best, dr.paid = run.daily, 0, 0
+				end
+				daily = { floor = run.floor, prev = dr.best, rewards = {} }
+				dr.best = math.max(dr.best, run.floor)
+				for i, t in Dive.DAILY_TIERS do
+					if i > dr.paid and run.floor >= t.floor then
+						dr.paid = i
+						data.shards += t.shards
+						Progress.bump(data, "shardsEarned", t.shards)
+						if t.egg and total < Economy.MAX_STORED_EGGS then
+							data.eggs[t.egg] = (data.eggs[t.egg] or 0) + 1
+							total += 1
+						end
+						table.insert(daily.rewards, { floor = t.floor, shards = t.shards, egg = t.egg })
+					end
+				end
+				Progress.bump(data, "dailyRifts", 1)
+			end
 		end)
-		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor, shards = shards })
+		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor, shards = shards, daily = daily })
 		sendOut(player)
 	elseif reason ~= "quit" then
 		-- Haul Insurance pays out a share of the lost coins
@@ -793,11 +818,16 @@ local function buildFloor(run: Run)
 	run.boss = nil
 	run.chest = nil
 	run.mod = nil
-	if run.floor >= 2 and not Dive.isBossFloor(run.floor) and (DiveService.forceMod or rng:NextNumber() < Dive.MOD_CHANCE) then
+	local seed = rng:NextInteger(1, 1e9)
+	if run.daily then
+		-- the same caves and modifiers for everyone today
+		run.mod = Dive.dailyMod(run.daily, run.floor)
+		seed = Dive.dailySeed(run.daily) + run.floor * 7919
+	elseif run.floor >= 2 and not Dive.isBossFloor(run.floor) and (DiveService.forceMod or rng:NextNumber() < Dive.MOD_CHANCE) then
 		run.mod = Dive.ModById[DiveService.forceMod or ""] or Dive.MODS[rng:NextInteger(1, #Dive.MODS)]
 	end
 	local old = run.room
-	run.room = DiveRoom.build(run.origin, run.floor, rng:NextInteger(1, 1e9), run.folder, DiveService.forceLayout)
+	run.room = DiveRoom.build(run.origin, run.floor, seed, run.folder, DiveService.forceLayout)
 	if old then
 		-- build() already cleared the terrain; drop the old floor's parts
 		old.folder:Destroy()
@@ -871,7 +901,7 @@ endRun = function(run: Run)
 	slotsUsed[run.slot] = nil
 end
 
-local function startRun(party: { Player }): boolean
+local function startRun(party: { Player }, daily: boolean?): boolean
 	local slot = nil
 	for i = 1, Dive.SLOTS do
 		if not slotsUsed[i] then
@@ -891,7 +921,7 @@ local function startRun(party: { Player }): boolean
 	for _, p in party do
 		table.insert(datas, PlayerData.get(p))
 	end
-	local startFloor = Dive.partyStart(datas)
+	local startFloor = if daily then 1 else Dive.partyStart(datas)
 	local run: Run = {
 		id = nextRunId,
 		slot = slot,
@@ -913,6 +943,7 @@ local function startRun(party: { Player }): boolean
 		offers = {},
 		secondWindUsed = {},
 		downed = {},
+		daily = if daily then Dive.today() else nil,
 	}
 	runs[run.id] = run
 	run.folder.Name = "Run" .. run.id
@@ -921,6 +952,11 @@ local function startRun(party: { Player }): boolean
 		run.players[p] = true
 		run.haul[p] = { coins = 0, eggs = {}, shards = 0 }
 		playerRun[p] = run
+		if run.daily then
+			-- today's blessing: everyone starts with the same relic
+			run.relics[p] = { [Dive.dailyRelic(run.daily)] = true }
+			applyRelics(run, p)
+		end
 		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 		local armor = Dive.bonus(PlayerData.get(p), "Armor")
 		if hum and armor > 0 and hum.MaxHealth <= 100 then
@@ -932,7 +968,7 @@ local function startRun(party: { Player }): boolean
 			root.Anchored = true
 		end
 	end
-	fxRun(run, "DiveDescend", { floor = startFloor, band = Dive.band(startFloor).name, start = true })
+	fxRun(run, "DiveDescend", { floor = startFloor, band = Dive.band(startFloor).name, start = true, daily = run.daily ~= nil })
 	task.wait(0.7)
 	local ok, err = pcall(buildFloor, run)
 	if not ok then
@@ -957,7 +993,7 @@ local function startRun(party: { Player }): boolean
 		setAttrs(p, run)
 	end
 	run.busy = false
-	fxRun(run, "DiveFloor", { floor = startFloor, band = Dive.band(startFloor).name, time = Dive.floorTime(startFloor), start = true, layout = run.room and run.room.layout })
+	fxRun(run, "DiveFloor", { floor = startFloor, band = Dive.band(startFloor).name, time = Dive.floorTime(startFloor), start = true, layout = run.room and run.room.layout, mod = run.mod and run.mod.id, daily = run.daily ~= nil })
 	return true
 end
 
@@ -1109,7 +1145,15 @@ local function lobbyTick()
 	for _, p in onPad do
 		table.insert(datas, PlayerData.get(p))
 	end
-	workspace:SetAttribute("DiveLobbyStart", Dive.partyStart(datas))
+	-- the pad runs the Daily Rift only when everyone on it picked it
+	local daily = #datas > 0
+	for _, d in datas do
+		if not d.diveDaily then
+			daily = false
+		end
+	end
+	workspace:SetAttribute("DiveLobbyDaily", daily or nil)
+	workspace:SetAttribute("DiveLobbyStart", if daily then 1 else Dive.partyStart(datas))
 	if #onPad == 0 then
 		lobbyEnds = nil
 		workspace:SetAttribute("DiveLobbyEnds", nil)
@@ -1126,7 +1170,7 @@ local function lobbyTick()
 		for i = 1, math.min(#onPad, Dive.MAX_PARTY) do
 			table.insert(party, onPad[i])
 		end
-		task.spawn(startRun, party)
+		task.spawn(startRun, party, daily)
 	end
 end
 
@@ -1145,6 +1189,12 @@ function DiveService.forge(player: Player, action: any, id: any): (boolean, stri
 		end
 		return pickRelic(run, player, id), "ok"
 	end
+	if action == "daily" then
+		return PlayerData.mutate(player, function(data)
+			data.diveDaily = id == true
+			return true, "ok"
+		end)
+	end
 	if action == "start" then
 		if typeof(id) ~= "number" or id ~= math.floor(id) or not Dive.isCheckpoint(id) then
 			return false, "Invalid"
@@ -1154,6 +1204,7 @@ function DiveService.forge(player: Player, action: any, id: any): (boolean, stri
 				return false, `Beat the boss on floor {id - 1} first`
 			end
 			data.diveStart = id
+			data.diveDaily = false
 			return true, "ok"
 		end)
 	end

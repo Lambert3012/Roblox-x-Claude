@@ -491,6 +491,7 @@ builders.Inventory = function(root, data)
 		`RIFT DIVE  ·  deepest floor: {data.stats.diveBest or 0}`,
 		`Dives extracted: {data.stats.dives or 0}  ·  Bosses beaten: {data.stats.bosses or 0}`,
 		`Rift Shards: {data.shards or 0}  ·  start up to floor {data.diveCheckpoint or 1}`,
+		`Daily Rift best today: floor {(data.dailyRift and data.dailyRift.day == os.time() // 86400) and data.dailyRift.best or 0}  ·  daily runs: {data.stats.dailyRifts or 0}`,
 	})
 	lines(right, "Total Bonuses", {
 		`Mining damage: {math.floor(Stats.damage(data) * 10 + 0.5) / 10} per hit (+{b.Mining}% creatures)`,

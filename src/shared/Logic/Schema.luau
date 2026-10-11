@@ -44,6 +44,8 @@ function Schema.default(): any
 		diveCheckpoint = 1, -- deepest start floor unlocked (1, 6, 11, ...)
 		diveStart = 1, -- chosen start floor
 		diveUpg = {}, -- Rift Forge upgrade levels by id
+		diveDaily = false, -- the pad starts the Daily Rift instead of a normal dive
+		dailyRift = { day = -1, best = 0, paid = 0 }, -- today's best extraction floor + reward tiers paid
 	}
 end
 
@@ -207,6 +209,9 @@ function Schema.migrate(raw: any): any
 	d.diveCheckpoint = if (cp - 1) % 5 == 0 then cp else cp - (cp - 1) % 5
 	local st = math.floor(num(raw.diveStart, 1, 1, d.diveCheckpoint))
 	d.diveStart = if (st - 1) % 5 == 0 then st else 1
+	d.diveDaily = raw.diveDaily == true
+	local dr = map(raw.dailyRift)
+	d.dailyRift = { day = math.floor(num(dr.day, -1, -1)), best = math.floor(num(dr.best, 0, 0, 1000)), paid = math.floor(num(dr.paid, 0, 0, 10)) }
 	local Dive = require(Shared.Config.Dive)
 	for _, u in Dive.UPGRADES do
 		local lvl = math.floor(num(map(raw.diveUpg)[u.id], 0, 0, #u.costs))

@@ -47,7 +47,11 @@ if game:GetService("RunService"):IsStudio() then
 		if typeof(raw) == "string" then
 			player:SetAttribute("DevOpenMenu", nil)
 			local req = game:GetService("HttpService"):JSONDecode(raw)
-			Menus.open(req.name, req.args)
+			if req.name == "close" then
+				Menus.close()
+			else
+				Menus.open(req.name, req.args)
+			end
 		end
 	end)
 	-- DevAutoMine = true/false toggles AUTO mining (the real client mining path, no input focus needed)

@@ -256,8 +256,8 @@ return function(DevCommands: any)
 		local p = who(nil)
 		local DiveService = require(Services.DiveService) :: any
 		local run = DiveService.runOf(p)
-		if action == "start" then
-			task.spawn(DiveService.debugStart, { p })
+		if action == "start" or action == "daily" then
+			task.spawn(DiveService.debugStart, { p }, action == "daily")
 			task.wait(2.5)
 			run = DiveService.runOf(p)
 		elseif action == "goto" and run and arg then

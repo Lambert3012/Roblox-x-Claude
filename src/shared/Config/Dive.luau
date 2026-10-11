@@ -200,6 +200,37 @@ function Dive.partyStart(datas: { any }): number
 	return if start == math.huge then 1 else start
 end
 
+-- Daily Rift: one shared run per UTC day. Same caves and floor modifiers for everyone, a blessing relic
+-- from the start, always from floor 1. Score = deepest floor you EXTRACT from today; reward tiers pay
+-- once per day.
+export type DailyTier = { floor: number, shards: number, egg: string? }
+Dive.DAILY_TIERS = {
+	{ floor = 3, shards = 4 },
+	{ floor = 6, shards = 8, egg = "Rift" },
+	{ floor = 10, shards = 15, egg = "RareRift" },
+} :: { DailyTier }
+function Dive.today(): number
+	return os.time() // 86400
+end
+function Dive.dailySeed(day: number): number
+	return (day * 7919 + 104729) % 2147483647
+end
+-- every non-boss floor of the Daily Rift has a modifier, picked by the day's seed
+function Dive.dailyMod(day: number, floor: number): Mod?
+	if Dive.isBossFloor(floor) then
+		return nil
+	end
+	return Dive.MODS[Random.new(Dive.dailySeed(day) + floor * 31):NextInteger(1, #Dive.MODS)]
+end
+function Dive.dailyRelic(day: number): string
+	return Dive.RELICS[Random.new(Dive.dailySeed(day)):NextInteger(1, #Dive.RELICS)].id
+end
+-- today's best Daily Rift extraction floor (0 = none yet)
+function Dive.dailyBest(data: any, day: number): number
+	local r = data and data.dailyRift
+	return if r and r.day == day then r.best else 0
+end
+
 -- Room features
 Dive.CHASM_CHANCE = 0.4 -- a trench with narrow bridges across one tunnel (floor 2+)
 Dive.FALL_DAMAGE = 0.25 -- of max health when you drop into a chasm

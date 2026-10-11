@@ -8,6 +8,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 
 local PlayerData = require(script.Parent.PlayerData)
+local Dive = require(game:GetService("ReplicatedStorage").Shared.Config.Dive)
 
 local LeaderboardService = {}
 
@@ -19,12 +20,18 @@ type Entry = { userId: number, score: number }
 local stores: { [string]: OrderedDataStore? } = {}
 local names: { [number]: string } = {}
 
+-- "dailyRift" is a fresh board every UTC day (today's best Daily Rift extraction)
+local function storeName(stat: string): string
+	return if stat == "dailyRift" then "Daily_" .. Dive.today() else "Top_" .. stat
+end
+
 local function store(stat: string): OrderedDataStore?
-	if stores[stat] == nil then
-		local ok, s = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, "Top_" .. stat)
-		stores[stat] = ok and s or nil
+	local name = storeName(stat)
+	if stores[name] == nil then
+		local ok, s = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, name)
+		stores[name] = ok and s or nil
 	end
-	return stores[stat]
+	return stores[name]
 end
 
 local function nameOf(userId: number): string
@@ -43,6 +50,9 @@ end
 
 local function score(player: Player, stat: string): number
 	local d = PlayerData.get(player)
+	if stat == "dailyRift" then
+		return Dive.dailyBest(d, Dive.today())
+	end
 	return d and math.floor(d.stats[stat] or 0) or 0
 end
 
