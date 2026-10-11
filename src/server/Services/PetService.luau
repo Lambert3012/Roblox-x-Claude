@@ -40,10 +40,21 @@ local function newPet(data: any, id: string): string
 	return uid
 end
 
+-- Fires a celebration for every index set that just went up a level (complete / shiny complete).
+local function announceSets(player: Player, before: { [string]: number }, data: any)
+	for id, lvl in Stats.setLevels(data) do
+		if lvl > (before[id] or 0) then
+			PlayerData.fx(player, "SetComplete", { id = id, level = lvl })
+			Progress.addXp(data, lvl == 2 and 2000 or 500)
+		end
+	end
+end
+
 -- Rolls and adds `count` creatures from eggId. Caller has already validated money/space.
 local function hatch(player: Player, data: any, eggId: string, count: number): { any }
 	local egg = Creatures.Eggs[eggId]
 	local results = {}
+	local setsBefore = Stats.setLevels(data)
 	for _ = 1, count do
 		local id = Roll.pick(egg.chances, rng:NextNumber(0, 100))
 		local isNew = not data.discovered[id]
@@ -75,6 +86,7 @@ local function hatch(player: Player, data: any, eggId: string, count: number): {
 		table.insert(results, { uid = uid, id = id, new = isNew, shiny = shiny or nil })
 	end
 	PlayerData.fx(player, "Hatch", { egg = eggId, results = results, quick = (data.buildings.Incubator or 1) >= 2 })
+	announceSets(player, setsBefore, data)
 	return results
 end
 
@@ -184,6 +196,7 @@ function PetService.giveCreature(player: Player, data: any, id: string): string?
 	if Stats.countPets(data) >= Economy.PET_INVENTORY_CAP then
 		return nil
 	end
+	local setsBefore = Stats.setLevels(data)
 	local isNew = not data.discovered[id]
 	data.discovered[id] = true
 	local uid = newPet(data, id)
@@ -204,6 +217,7 @@ function PetService.giveCreature(player: Player, data: any, id: string): string?
 		end
 	end
 	PlayerData.fx(player, "Hatch", { egg = "Rift", results = { { uid = uid, id = id, new = isNew } }, quick = false })
+	announceSets(player, setsBefore, data)
 	return uid
 end
 

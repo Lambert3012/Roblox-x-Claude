@@ -114,27 +114,75 @@ end
 
 builders.Pets = function(root, data, args)
 	local displaySlot = args and args.displaySlot
+	if args and args.tab then
+		ui.petTab = args.tab
+		args.tab = nil
+	end
 	tabs(root, { "Inventory", "Index" }, ui.petTab, function(n)
 		ui.petTab = n
 		Menus.refresh()
 	end)
 	if ui.petTab == "Index" then
-		local grid = new("UIGridLayout", { CellSize = UDim2.fromOffset(112, 140), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder })
-		local s = scroll(root, UDim2.new(1, 0, 1, -82), UDim2.fromOffset(0, 48), grid)
-		for i, def in Creatures.List do
-			local known = data.discovered[def.id]
-			local card = Theme.panel({ Size = UDim2.fromOffset(112, 140), Color = known and C.panel or Color3.fromRGB(210, 205, 225), Radius = 12, StrokeWidth = 3, LayoutOrder = i, Parent = s })
-			local icon = Theme.creatureIcon(def.id, UDim2.new(1, -8, 0, 78), card, not known)
-			icon.Position = UDim2.fromOffset(4, 4)
-			if data.shinyDex[def.id] then
-				-- you've owned a shiny one: the index card shimmers
-				Theme.shiny(icon)
+		-- one row per index set: progress, bonus, and the member cards
+		local s = scroll(root, UDim2.new(1, 0, 1, -82), UDim2.fromOffset(0, 48), Theme.list(Enum.FillDirection.Vertical, 10))
+		for order, set in Creatures.SETS do
+			local lvl = Stats.setLevel(data, set)
+			local have, shinies = 0, 0
+			for _, id in set.members do
+				have += data.discovered[id] and 1 or 0
+				shinies += data.shinyDex[id] and 1 or 0
 			end
-			Theme.text({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 82), Text = known and def.name or "???", TextColor3 = C.ink, MaxSize = 18, Parent = card })
-			rarityTag(card, def.rarity, UDim2.new(0.5, -48, 0, 110))
-			if known then
-				local tip = Theme.text({ Size = UDim2.new(1, -8, 0, 16), Position = UDim2.fromOffset(4, 2), Text = bonusText(def.bonuses):split("\n")[1], TextColor3 = Color3.fromRGB(60, 140, 70), Font = Theme.FONT_BODY, MaxSize = 12, Parent = card })
-				tip.ZIndex = 3
+			local row = Theme.panel({ Size = UDim2.new(1, -14, 0, 196), Color = if lvl > 0 then Color3.fromRGB(240, 252, 236) else C.panel, Radius = 14, StrokeWidth = 3, LayoutOrder = order, Parent = s })
+			local band = new("Frame", { Size = UDim2.new(0, 8, 1, -20), Position = UDim2.fromOffset(10, 10), BackgroundColor3 = set.color, Parent = row })
+			Theme.corner(4).Parent = band
+			Theme.text({ Size = UDim2.fromOffset(260, 30), Position = UDim2.fromOffset(28, 8), Text = set.name, TextColor3 = C.ink, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 26, Parent = row })
+			Theme.text({ Size = UDim2.fromOffset(260, 22), Position = UDim2.fromOffset(28, 38), Text = `{have} / {#set.members} found   ·   shiny {shinies} / {#set.members}`, TextColor3 = C.grey, Font = Theme.FONT_BODY, TextXAlignment = Enum.TextXAlignment.Left, MaxSize = 17, Parent = row })
+			-- bonus box: what the set gives (x2 once every member was owned as a shiny)
+			local parts = {}
+			for _, k in Creatures.BONUS_TYPES do
+				local v = set.bonuses[k]
+				if v then
+					table.insert(parts, `+{v * math.max(lvl, 1)}% {Creatures.BONUS_LABEL[k]}`)
+				end
+			end
+			local box = new("Frame", { Size = UDim2.fromOffset(250, 120), Position = UDim2.fromOffset(28, 66), BackgroundColor3 = if lvl == 2 then Color3.fromRGB(205, 245, 255) elseif lvl == 1 then Color3.fromRGB(200, 240, 190) else Color3.fromRGB(232, 226, 240), Parent = row })
+			Theme.corner(12).Parent = box
+			Theme.stroke(2, if lvl > 0 then Color3.fromRGB(70, 150, 80) else C.stroke).Parent = box
+			Theme.text({
+				Size = UDim2.new(1, -16, 0, 24),
+				Position = UDim2.fromOffset(8, 6),
+				Text = if lvl == 2 then "SHINY SET - BONUS x2" elseif lvl == 1 then "SET COMPLETE" else "SET BONUS",
+				TextColor3 = if lvl == 2 then Color3.fromRGB(20, 140, 190) elseif lvl == 1 then Color3.fromRGB(50, 140, 60) else C.grey,
+				MaxSize = 18,
+				Parent = box,
+			})
+			Theme.text({ Size = UDim2.new(1, -16, 0, 50), Position = UDim2.fromOffset(8, 32), Text = table.concat(parts, "\n"), TextColor3 = if lvl > 0 then Color3.fromRGB(40, 130, 60) else C.ink, Font = Theme.FONT_BODY, MaxSize = 18, Parent = box })
+			Theme.text({
+				Size = UDim2.new(1, -16, 0, 26),
+				Position = UDim2.fromOffset(8, 88),
+				Text = if lvl == 2 then "Maxed!" elseif lvl == 1 then "All shiny = x2" else "Find all to unlock",
+				TextColor3 = C.grey,
+				Font = Theme.FONT_BODY,
+				MaxSize = 15,
+				Parent = box,
+			})
+			-- member cards
+			local cards = new("Frame", { Size = UDim2.new(1, -300, 0, 150), Position = UDim2.fromOffset(292, 38), BackgroundTransparency = 1, Parent = row })
+			Theme.list(Enum.FillDirection.Horizontal, 8).Parent = cards
+			for i, id in set.members do
+				local def = Creatures.ById[id]
+				local known = data.discovered[id]
+				local card = Theme.panel({ Size = UDim2.fromOffset(104, 146), Color = known and C.panel2 or Color3.fromRGB(210, 205, 225), Radius = 12, StrokeWidth = 3, LayoutOrder = i, Parent = cards })
+				local icon = Theme.creatureIcon(id, UDim2.new(1, -8, 0, 76), card, not known)
+				icon.Position = UDim2.fromOffset(4, 4)
+				if data.shinyDex[id] then
+					Theme.shiny(icon)
+				end
+				Theme.text({ Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 82), Text = known and def.name or "???", TextColor3 = C.ink, MaxSize = 17, Parent = card })
+				rarityTag(card, def.rarity, UDim2.new(0.5, -46, 0, 108), UDim2.fromOffset(92, 22))
+				if def.exclusive and not known then
+					Theme.text({ Size = UDim2.new(1, -8, 0, 30), Position = UDim2.fromOffset(4, 40), Text = def.exclusive, TextColor3 = C.white, Font = Theme.FONT_BODY, Stroke = 1.5, TextWrapped = true, MaxSize = 13, ZIndex = 3, Parent = card })
+				end
 			end
 		end
 		Theme.text({

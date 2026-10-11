@@ -194,6 +194,25 @@ function Hatch.start()
 		table.insert(queue, p)
 		task.spawn(pump)
 	end)
+	-- index set finished: banner waits until the hatch reveal is done (banners pause meanwhile)
+	State.onFx("SetComplete", function(p)
+		local set = Creatures.SetById[p.id]
+		if not set then
+			return
+		end
+		local parts = {}
+		for _, k in Creatures.BONUS_TYPES do
+			local v = set.bonuses[k]
+			if v then
+				table.insert(parts, `+{v}% {Creatures.BONUS_LABEL[k]}`)
+			end
+		end
+		if p.level == 2 then
+			Hud.banner(`SHINY {string.upper(set.name)}!`, "Every member shiny - set bonus doubled!", Theme.SHINY, "star", "Unlock")
+		else
+			Hud.banner(`{string.upper(set.name)} COMPLETE!`, "Forever: " .. table.concat(parts, ", "), set.color, "star", "Unlock")
+		end
+	end)
 	local _ = Players
 end
 

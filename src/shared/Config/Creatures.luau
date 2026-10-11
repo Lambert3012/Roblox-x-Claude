@@ -169,6 +169,21 @@ Creatures.Eggs = {
 
 Creatures.SHOP_EGGS = { "Meadow", "Crystal", "Void" }
 
+-- Index sets: discover every member for a permanent bonus (added to the creature bonuses, so it also
+-- boosts dive hauls). Owning a shiny of every member doubles the set's bonus.
+export type SetDef = { id: string, name: string, members: { string }, bonuses: { [string]: number }, color: Color3 }
+Creatures.SETS = {
+	{ id = "Meadow", name = "Meadow Friends", members = { "Pebblit", "Mossling", "Lumipup", "Voltkit" }, bonuses = { Sell = 25 }, color = Color3.fromRGB(120, 210, 110) },
+	{ id = "Crystal", name = "Crystal Kin", members = { "Shardling", "Geodillo", "Frostkit", "Prismantis" }, bonuses = { Mining = 60, Sell = 40 }, color = Color3.fromRGB(90, 170, 255) },
+	{ id = "Void", name = "Void Hunters", members = { "Wispling", "Nullhound", "Eclipsar", "Voidfang" }, bonuses = { Mining = 200, Sell = 200 }, color = Color3.fromRGB(170, 90, 255) },
+	{ id = "Legends", name = "Rift Legends", members = { "Magmoth", "Aurorix", "Riftwhale", "Starweaver" }, bonuses = { Mining = 400, Sell = 400, Capacity = 50 }, color = Color3.fromRGB(255, 120, 200) },
+	{ id = "Exclusive", name = "Exclusives", members = { "Solcub", "Riftdrake" }, bonuses = { Sell = 60, Speed = 8 }, color = Color3.fromRGB(255, 190, 60) },
+} :: { SetDef }
+Creatures.SetById = {} :: { [string]: SetDef }
+for _, set in Creatures.SETS do
+	Creatures.SetById[set.id] = set
+end
+
 -- Sell value when releasing a creature (coins).
 Creatures.RELEASE_VALUE = { Common = 20, Uncommon = 60, Rare = 250, Epic = 1200, Legendary = 8000, Mythic = 60000 }
 

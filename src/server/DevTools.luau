@@ -173,6 +173,18 @@ return function(DevCommands: any)
 		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res))
 	end)
 
+	-- gives creatures through the real reward path (reveal + set completion); ids comma separated
+	DevCommands.register("givePet", function(ids: string, name: string?)
+		local p = who(name)
+		local out = {}
+		for _, id in string.split(ids, ",") do
+			table.insert(out, tostring(PlayerData.mutate(p, function(d)
+				return PetService.giveCreature(p, d, id)
+			end)))
+		end
+		return table.concat(out, ",")
+	end)
+
 	-- the next hatch of the player is shiny
 	DevCommands.register("shiny", function(name: string?)
 		PetService.forceShiny[who(name)] = true

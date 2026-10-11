@@ -79,8 +79,47 @@ function Stats.petBonuses(data: any): { [string]: number }
 			end
 		end
 	end
+	for k, v in Stats.setBonuses(data) do
+		sums[k] += v
+	end
 	sums.Speed = math.min(sums.Speed, Creatures.SPEED_BONUS_CAP)
 	return sums
+end
+
+-- Index sets: 0 = incomplete, 1 = every member discovered, 2 = a shiny of every member too.
+function Stats.setLevel(data: any, set: any): number
+	local all, shiny = true, true
+	for _, id in set.members do
+		if not data.discovered[id] then
+			all = false
+		end
+		if not (data.shinyDex and data.shinyDex[id]) then
+			shiny = false
+		end
+	end
+	return if not all then 0 elseif shiny then 2 else 1
+end
+
+function Stats.setBonuses(data: any): { [string]: number }
+	local out = {}
+	for _, set in Creatures.SETS do
+		local lvl = Stats.setLevel(data, set)
+		if lvl > 0 then
+			for k, v in set.bonuses do
+				out[k] = (out[k] or 0) + v * lvl
+			end
+		end
+	end
+	return out
+end
+
+-- "Meadow" -> level, for spotting newly completed sets
+function Stats.setLevels(data: any): { [string]: number }
+	local out = {}
+	for _, set in Creatures.SETS do
+		out[set.id] = Stats.setLevel(data, set)
+	end
+	return out
 end
 
 local function perk(data: any, id: string): number

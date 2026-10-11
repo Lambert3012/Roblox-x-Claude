@@ -104,6 +104,9 @@ local function showNextBanner()
 	local g = frame:FindFirstChildOfClass("UIGradient") :: UIGradient
 	g.Color = ColorSequence.new(Theme.lighter(b.color, 0.25), Theme.darker(b.color, 0.15))
 	frame.Visible = true
+	if b.sound then
+		Sound.play(b.sound)
+	end
 	local scale = frame:FindFirstChildOfClass("UIScale") :: UIScale
 	scale.Scale = 0.2
 	frame.Rotation = -6
@@ -127,8 +130,8 @@ function Hud.pauseBanners(paused: boolean)
 	end
 end
 
-function Hud.banner(title: string, sub: string, color: Color3?, icon: string?)
-	table.insert(bannerQueue, { title = title, sub = sub, color = color or C.purple, icon = icon })
+function Hud.banner(title: string, sub: string, color: Color3?, icon: string?, sound: string?)
+	table.insert(bannerQueue, { title = title, sub = sub, color = color or C.purple, icon = icon, sound = sound })
 	showNextBanner()
 end
 

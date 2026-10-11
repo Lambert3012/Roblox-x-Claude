@@ -312,4 +312,32 @@ return function(t: any)
 		t.eq(m:GetAttribute("Golden"), true)
 		m:Destroy()
 	end)
+
+	t.test("index sets: every creature in exactly one set, bonuses by level", function()
+		local seen = {}
+		for _, set in Creatures.SETS do
+			for _, id in set.members do
+				t.ok(Creatures.ById[id], set.id .. " has unknown member " .. id)
+				t.ok(not seen[id], id .. " is in two sets")
+				seen[id] = true
+			end
+		end
+		for _, def in Creatures.List do
+			t.ok(seen[def.id], def.id .. " is in no set")
+		end
+		local d = Schema.default()
+		local meadow = Creatures.SetById.Meadow
+		t.eq(Stats.setLevel(d, meadow), 0)
+		local sellBefore = Stats.petBonuses(d).Sell
+		for _, id in meadow.members do
+			d.discovered[id] = true
+		end
+		t.eq(Stats.setLevel(d, meadow), 1)
+		t.eq(Stats.petBonuses(d).Sell, sellBefore + meadow.bonuses.Sell)
+		for _, id in meadow.members do
+			d.shinyDex[id] = true
+		end
+		t.eq(Stats.setLevel(d, meadow), 2)
+		t.eq(Stats.petBonuses(d).Sell, sellBefore + meadow.bonuses.Sell * 2)
+	end)
 end
