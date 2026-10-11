@@ -46,7 +46,7 @@ local nextRunId = 0
 local rng = Random.new()
 local divesFolder: Folder
 
-local GATE_RANGE = 6.5
+local GATE_RANGE = 4.5 -- walk into the gate's ring (its center is ~4 studs above the floor)
 
 local function now(): number
 	return os.clock()

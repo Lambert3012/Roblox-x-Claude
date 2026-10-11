@@ -138,8 +138,14 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 
 	-- crystal spots spread through every chamber and pocket, away from gates and each other
 	local crystals = {}
-	local taken: { Vector3 } = { spawnPos, extractPos, deeperPos }
+	local taken: { Vector3 } = { spawnPos }
 	local function free(p: Vector3, minD: number): boolean
+		-- keep crystals well away from the gates so mining never walks you into one by accident
+		for _, g in { extractPos, deeperPos } do
+			if (flat(g) - flat(p)).Magnitude < 17 then
+				return false
+			end
+		end
 		for _, q in taken do
 			if (flat(q) - flat(p)).Magnitude < minD then
 				return false

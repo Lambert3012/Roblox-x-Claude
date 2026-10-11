@@ -245,7 +245,8 @@ return function(DevCommands: any)
 		return HttpService:JSONEncode({ daily = d.daily, coins = d.coins, eggs = d.eggs })
 	end)
 
-	-- Rift Dive: start (solo, skips the pad), next (force next floor), extract / gate (walk to a gate),
+	-- Rift Dive: start (solo, skips the pad), next (force next floor), extract / deeper (walk to a gate),
+	-- timeout (floor collapses in 2s),
 	-- mineall (break every crystal of the floor as the player), state
 	DevCommands.register("dive", function(action: string)
 		local p = who(nil)
@@ -255,6 +256,9 @@ return function(DevCommands: any)
 			task.spawn(DiveService.debugStart, { p })
 			task.wait(2.5)
 			run = DiveService.runOf(p)
+		elseif action == "timeout" and run then
+			run.endsAt = os.clock() + 2
+			task.wait(3)
 		elseif action == "next" and run then
 			DiveService.debugNext(p)
 			task.wait(2)
