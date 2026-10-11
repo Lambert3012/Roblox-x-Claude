@@ -218,6 +218,8 @@ local function updateHud(dt: number)
 	if not run and lastFloor ~= 0 then
 		lastFloor = 0
 		caveLighting(nil)
+		Sound.setMusic("main")
+		Sound.setAmbience(false)
 	end
 	if run then
 		local floor = player:GetAttribute("DiveFloor") or 1
@@ -228,6 +230,8 @@ local function updateHud(dt: number)
 			local m = Dive.ModById[modId or ""]
 			local dark = m ~= nil and m.dark == true
 			caveLighting(floor, dark)
+			Sound.setMusic(if Dive.isBossFloor(floor) then "boss" else "dive")
+			Sound.setAmbience(true)
 			if dark then
 				-- Blackout: the chamber lights die; crystals, blooms and monster eyes still glow
 				task.delay(0.5, function()

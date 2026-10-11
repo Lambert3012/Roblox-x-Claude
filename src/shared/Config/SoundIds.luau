@@ -25,4 +25,16 @@ return {
 		Rumble = { id = "rbxassetid://9118692384", volume = 0.45, pitch = 0.7 },
 	},
 	music = { id = "rbxassetid://140160840016693", volume = 0.18 },
-} :: { sfx: { [string]: { id: string, volume: number?, pitch: number? } }, music: { id: string, volume: number? } }
+	-- Rift Dive tracks (APM Music, verified 2026-10-11): a driving drone in the caves, drums for bosses
+	tracks = {
+		dive = { id = "rbxassetid://1843818551", volume = 0.3 },
+		boss = { id = "rbxassetid://9048244794", volume = 0.32 },
+	},
+	-- looping cave drips under the dive music (Pro Sound Effects)
+	ambience = { cave = { id = "rbxassetid://9120505297", volume = 0.35 } },
+} :: {
+	sfx: { [string]: { id: string, volume: number?, pitch: number? } },
+	music: { id: string, volume: number? },
+	tracks: { [string]: { id: string, volume: number? } },
+	ambience: { [string]: { id: string, volume: number? } },
+}
