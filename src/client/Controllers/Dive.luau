@@ -77,6 +77,13 @@ local function buildHud()
 	refs.relicChips = chips
 	refs.relicKey = ""
 
+	-- knocked down (co-op): big notice + revive progress
+	local downed = new("Frame", { Name = "Downed", Size = UDim2.fromOffset(620, 120), Position = UDim2.fromScale(0.5, 0.42), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Visible = false, Parent = gui })
+	Theme.text({ Size = UDim2.new(1, 0, 0, 60), Text = "DOWNED!", TextColor3 = DANGER, Stroke = 4, MaxSize = 58, Parent = downed })
+	refs.downedSub = Theme.text({ Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 60), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 22, Parent = downed })
+	refs.reviveFill = Theme.bar(downed, UDim2.new(0.7, 0, 0, 16), UDim2.new(0.15, 0, 0, 96), Color3.fromRGB(110, 255, 160), Color3.fromRGB(60, 200, 120))
+	refs.downed = downed
+
 	-- relic offer: three cards to pick from
 	local offer = new("Frame", { Name = "RelicOffer", Size = UDim2.fromOffset(780, 380), Position = UDim2.fromScale(0.5, 0.56), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Visible = false, ZIndex = 20, Parent = gui })
 	refs.offerTitle = Theme.text({ Size = UDim2.new(1, 0, 0, 50), Text = "CHOOSE A RIFT RELIC", TextColor3 = Color3.fromRGB(240, 200, 255), Stroke = 3.5, MaxSize = 44, ZIndex = 21, Parent = offer })
@@ -279,6 +286,38 @@ local function updateHud(dt: number)
 			if os.clock() - (refs.lastRumble or 0) > 3.5 then
 				refs.lastRumble = os.clock()
 				Sound.play("Rumble")
+			end
+		end
+	end
+	-- downed overlay + revive markers over downed teammates
+	local downEnds = player:GetAttribute("DiveDowned")
+	refs.downed.Visible = run ~= nil and downEnds ~= nil
+	if refs.downed.Visible then
+		local rev = player:GetAttribute("DiveRevive") or 0
+		refs.downedSub.Text = rev > 0 and "A teammate is reviving you - hang on!" or `Crawl to a teammate - they can revive you  ·  {math.ceil(math.max(0, downEnds - now))}s`
+		refs.reviveFill.Size = UDim2.fromScale(math.clamp(rev, 0, 1), 1)
+		danger = math.max(danger, 0.5)
+	end
+	for _, other in Players:GetPlayers() do
+		local char = other.Character
+		local head = char and char:FindFirstChild("Head")
+		local marker = head and head:FindFirstChild("ReviveMarker") :: BillboardGui?
+		local show = other ~= player and run ~= nil and other:GetAttribute("DiveRun") == run and other:GetAttribute("DiveDowned") ~= nil
+		if show and head and not marker then
+			local bb = new("BillboardGui", { Name = "ReviveMarker", Size = UDim2.fromOffset(150, 56), StudsOffset = Vector3.new(0, 3.5, 0), AlwaysOnTop = true, LightInfluence = 0, Parent = head })
+			Theme.text({ Size = UDim2.new(1, 0, 0, 30), Text = "REVIVE ME!", TextColor3 = Color3.fromRGB(130, 255, 170), Stroke = 2.5, MaxSize = 26, Parent = bb })
+			local fill = Theme.bar(bb, UDim2.new(0.9, 0, 0, 12), UDim2.new(0.05, 0, 0, 36), Color3.fromRGB(110, 255, 160), Color3.fromRGB(60, 200, 120))
+			fill.Name = "ReviveFill"
+			marker = bb
+		end
+		if marker then
+			if show then
+				local fill = marker:FindFirstChild("ReviveFill", true) :: Frame?
+				if fill then
+					fill.Size = UDim2.fromScale(math.clamp(other:GetAttribute("DiveRevive") or 0, 0, 1), 1)
+				end
+			else
+				marker:Destroy()
 			end
 		end
 	end
@@ -764,6 +803,22 @@ function DiveCtl.start()
 			Hud.banner(string.upper(r.name), r.desc, r.color:Lerp(Color3.fromRGB(40, 20, 70), 0.4), r.icon)
 		end
 		Sound.play("Upgrade")
+	end)
+	State.onFx("DiveDowned", function(p)
+		if p.me then
+			shake(1.2, 0.5)
+			Sound.play("Crit")
+		else
+			Hud.toast(`{p.name} is DOWN - stand next to them to revive!`, "bad")
+		end
+	end)
+	State.onFx("DiveRevived", function(p)
+		if p.me then
+			Hud.banner("REVIVED!", "Back on your feet - thank your team!", Color3.fromRGB(70, 190, 110), "star")
+		else
+			Hud.toast(`{p.name} is back up!`, "good")
+		end
+		Sound.play("LevelUp")
 	end)
 	State.onFx("DiveSecondWind", function()
 		Hud.banner("SECOND WIND!", "You shrugged off a deadly hit", Color3.fromRGB(230, 200, 90), "star")

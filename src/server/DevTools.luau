@@ -279,6 +279,17 @@ return function(DevCommands: any)
 			-- open a relic offer right now
 			DiveService.debugOffer(p)
 			task.wait(0.3)
+		elseif action == "downtest" and run then
+			-- solo test of the co-op knock-down: next deadly hit downs you; "revive" stands you up
+			run.forceDown = true
+			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum.MaxHealth = 100
+				hum.Health = 5
+			end
+		elseif action == "revive" and run then
+			DiveService.debugReviveNow = true
+			task.wait(0.5)
 		elseif action == "god" then
 			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 			if hum then
@@ -333,6 +344,7 @@ return function(DevCommands: any)
 			crystals = run and run.room and #run.room.crystals,
 			boss = p:GetAttribute("DiveBoss"),
 			bossHP = p:GetAttribute("DiveBossHP"),
+			downed = p:GetAttribute("DiveDowned") ~= nil,
 			coins = d and d.coins,
 			diveBest = d and d.stats.diveBest,
 		})

@@ -180,6 +180,13 @@ for _, r in Dive.RELICS do
 end
 Dive.RELIC_PICK_TIME = 15 -- seconds before a random relic is taken for you
 
+-- Co-op: in a party a deadly hit knocks you DOWN instead. Crawl, wait for a teammate to stand next
+-- to you for REVIVE_TIME seconds, or bleed out after DOWN_TIME.
+Dive.DOWN_TIME = 15
+Dive.REVIVE_TIME = 2.5
+Dive.REVIVE_RANGE = 7
+Dive.REVIVE_HEALTH = 0.4
+
 -- Checkpoints: beating the boss on floor 5k unlocks starting a dive on floor 5k+1.
 function Dive.isCheckpoint(floor: number): boolean
 	return floor == 1 or (floor > 1 and (floor - 1) % 5 == 0)

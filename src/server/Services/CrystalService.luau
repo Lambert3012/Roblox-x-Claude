@@ -297,6 +297,9 @@ local function onMine(player: Player, target: any): string?
 	if c.dive and player:GetAttribute("DiveRun") ~= c.dive then
 		return "dive"
 	end
+	if player:GetAttribute("DiveDowned") then
+		return "downed"
+	end
 	if not Guard.near(player, c.pos + Vector3.new(0, 3, 0), c.range or MINE_RANGE) then
 		return "range"
 	end

@@ -49,6 +49,8 @@ type Run = {
 	relics: { [Player]: { [string]: boolean } }, -- relics each diver picked this run
 	offers: { [Player]: { string } }, -- relic choices waiting for a pick
 	secondWindUsed: { [Player]: boolean },
+	downed: { [Player]: { endsAt: number, progress: number } }, -- knocked down, waiting for a revive
+	forceDown: boolean?, -- dev: allow going down while solo
 }
 
 local runs: { [number]: Run } = {}
@@ -123,8 +125,10 @@ local function hasRelic(run: Run, p: Player, id: string): boolean
 end
 
 -- Damage from rocks / monsters. Divers waiting at DEEPER are safe.
+local applyRelics: (Run?, Player) -> ()
+
 local function hurt(run: Run, p: Player, dmg: number, kind: string)
-	if run.ready[p] or not run.players[p] then
+	if run.ready[p] or not run.players[p] or run.downed[p] then
 		return
 	end
 	local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
@@ -138,6 +142,26 @@ local function hurt(run: Run, p: Player, dmg: number, kind: string)
 			hum.Health = hum.MaxHealth * 0.3
 			PlayerData.fx(p, "DiveSecondWind", {})
 			return
+		end
+		if dmg >= hum.Health then
+			-- in a party (with someone still standing) you go down instead of dying
+			local standing = 0
+			for q in run.players do
+				if q ~= p and not run.downed[q] then
+					standing += 1
+				end
+			end
+			if standing > 0 or run.forceDown then
+				run.downed[p] = { endsAt = now() + Dive.DOWN_TIME, progress = 0 }
+				hum.Health = 1
+				p:SetAttribute("DiveDowned", serverTime() + Dive.DOWN_TIME)
+				p:SetAttribute("DiveRevive", 0)
+				applyRelics(run, p)
+				for q in run.players do
+					PlayerData.fx(q, "DiveDowned", { name = p.DisplayName, me = q == p })
+				end
+				return
+			end
 		end
 		hum:TakeDamage(dmg)
 		PlayerData.fx(p, "DiveHurt", { hp = hum.Health, kind = kind })
@@ -153,13 +177,14 @@ local function relicList(run: Run, p: Player): string
 	return table.concat(ids, ",")
 end
 
--- applies the stat side of relics (damage / speed) through server-only attributes
-local function applyRelics(run: Run?, p: Player)
+-- applies the stat side of relics (damage / speed) through server-only attributes; downed divers crawl
+applyRelics = function(run: Run?, p: Player)
 	local function has(id: string): boolean
 		return run ~= nil and hasRelic(run, p, id)
 	end
+	local down = run ~= nil and run.downed[p] ~= nil
 	p:SetAttribute("DamageMul", has("SharpEdge") and 1.4 or nil)
-	p:SetAttribute("SpeedMul", has("SwiftBoots") and 1.25 or nil)
+	p:SetAttribute("SpeedMul", if down then 0.2 elseif has("SwiftBoots") then 1.25 else nil)
 	p:SetAttribute("DiveRelics", run and relicList(run, p) or nil)
 	IslandService.applySpeed(p)
 end
@@ -234,6 +259,9 @@ local function leave(player: Player, reason: string)
 	run.lastHit[player] = nil
 	run.relics[player] = nil
 	run.offers[player] = nil
+	run.downed[player] = nil
+	player:SetAttribute("DiveDowned", nil)
+	player:SetAttribute("DiveRevive", nil)
 	if player.Parent then
 		applyRelics(nil, player)
 	end
@@ -429,7 +457,7 @@ local function spawnMobs(run: Run)
 		divers = function()
 			local list = {}
 			for p in run.players do
-				if not run.ready[p] then
+				if not run.ready[p] and not run.downed[p] then
 					table.insert(list, p)
 				end
 			end
@@ -884,6 +912,7 @@ local function startRun(party: { Player }): boolean
 		relics = {},
 		offers = {},
 		secondWindUsed = {},
+		downed = {},
 	}
 	runs[run.id] = run
 	run.folder.Name = "Run" .. run.id
@@ -991,6 +1020,45 @@ local function tick()
 			continue
 		end
 		healTick(run)
+		-- downed divers: teammates nearby revive them, otherwise they bleed out
+		for p, d in run.downed do
+			local root = Guard.root(p)
+			if not root then
+				continue
+			end
+			if now() >= d.endsAt then
+				run.downed[p] = nil
+				p:SetAttribute("DiveDowned", nil)
+				local hum = (p.Character :: Model):FindFirstChildOfClass("Humanoid")
+				if hum then
+					hum.Health = 0
+				end
+				continue
+			end
+			local helping = false
+			for q in run.players do
+				local qr = Guard.root(q)
+				if q ~= p and not run.downed[q] and qr and (qr.Position - root.Position).Magnitude <= Dive.REVIVE_RANGE then
+					helping = true
+				end
+			end
+			d.progress = if helping then d.progress + 0.2 else math.max(0, d.progress - 0.1)
+			p:SetAttribute("DiveRevive", math.clamp(d.progress / Dive.REVIVE_TIME, 0, 1))
+			if d.progress >= Dive.REVIVE_TIME or (run.forceDown and DiveService.debugReviveNow) then
+				DiveService.debugReviveNow = nil
+				run.downed[p] = nil
+				p:SetAttribute("DiveDowned", nil)
+				p:SetAttribute("DiveRevive", nil)
+				local hum = (p.Character :: Model):FindFirstChildOfClass("Humanoid")
+				if hum then
+					hum.Health = hum.MaxHealth * Dive.REVIVE_HEALTH
+				end
+				applyRelics(run, p)
+				for q in run.players do
+					PlayerData.fx(q, "DiveRevived", { name = p.DisplayName, me = q == p })
+				end
+			end
+		end
 		if run.boss then
 			for p in run.players do
 				p:SetAttribute("DiveBossHP", run.boss.alive and math.clamp(run.boss.hp / run.boss.maxHp, 0, 1) or nil)
@@ -1180,6 +1248,7 @@ DiveService.debugNext = function(p: Player)
 	end
 end
 DiveService.debugLeave = leave
+DiveService.debugReviveNow = nil :: boolean?
 DiveService.debugOffer = function(p: Player)
 	local run = playerRun[p]
 	if run then
