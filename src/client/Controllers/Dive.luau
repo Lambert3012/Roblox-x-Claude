@@ -42,7 +42,7 @@ end
 
 local function buildHud()
 	local gui = Hud.gui
-	local panel = Theme.glass({ Name = "DivePanel", Size = UDim2.fromOffset(470, 112), Position = UDim2.new(0.5, 0, 0, 10), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(40, 24, 70), Radius = 22, Parent = gui })
+	local panel = Theme.glass({ Name = "DivePanel", Size = UDim2.fromOffset(470, 140), Position = UDim2.new(0.5, 0, 0, 10), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(40, 24, 70), Radius = 22, Parent = gui })
 	panel.Visible = false
 	refs.panel = panel
 	refs.floor = Theme.text({ Size = UDim2.new(0.6, -20, 0, 30), Position = UDim2.fromOffset(18, 8), Text = "FLOOR 1", TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.5, MaxSize = 28, Parent = panel })
@@ -55,12 +55,16 @@ local function buildHud()
 	Theme.coinIcon(26, loot).Position = UDim2.fromOffset(0, 1)
 	refs.loot = Theme.text({ Size = UDim2.new(1, -34, 1, 0), Position = UDim2.fromOffset(32, 0), Text = "0", TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2, MaxSize = 24, Parent = loot })
 	refs.status = Theme.text({ Size = UDim2.new(0.42, -20, 0, 24), Position = UDim2.new(1, -16, 0, 82), AnchorPoint = Vector2.new(1, 0), Text = "AT RISK", TextColor3 = Color3.fromRGB(255, 150, 160), TextXAlignment = Enum.TextXAlignment.Right, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 17, Parent = panel })
+	-- your health (rocks, bites and orbs hurt; Life Blooms heal)
+	Theme.text({ Size = UDim2.fromOffset(40, 20), Position = UDim2.fromOffset(16, 112), Text = "HP", TextColor3 = Color3.fromRGB(150, 255, 180), Stroke = 1.8, MaxSize = 18, Parent = panel })
+	refs.hpFill = Theme.bar(panel, UDim2.new(1, -150, 0, 16), UDim2.fromOffset(58, 114), Color3.fromRGB(90, 230, 130), Color3.fromRGB(40, 170, 90))
+	refs.hpText = Theme.text({ Size = UDim2.fromOffset(80, 20), Position = UDim2.new(1, -16, 0, 112), AnchorPoint = Vector2.new(1, 0), Text = "", TextXAlignment = Enum.TextXAlignment.Right, Font = Theme.FONT_BODY, Stroke = 1.6, MaxSize = 16, Parent = panel })
 	-- hint below the panel
-	refs.hint = Theme.text({ Size = UDim2.fromOffset(620, 26), Position = UDim2.new(0.5, 0, 0, 128), AnchorPoint = Vector2.new(0.5, 0), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 20, Parent = gui })
+	refs.hint = Theme.text({ Size = UDim2.fromOffset(620, 26), Position = UDim2.new(0.5, 0, 0, 156), AnchorPoint = Vector2.new(0.5, 0), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 20, Parent = gui })
 	refs.hint.Visible = false
 
 	-- boss bar under the dive panel
-	local boss = Theme.glass({ Name = "DiveBoss", Size = UDim2.fromOffset(520, 62), Position = UDim2.new(0.5, 0, 0, 160), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(110, 24, 40), Radius = 20, Parent = gui })
+	local boss = Theme.glass({ Name = "DiveBoss", Size = UDim2.fromOffset(520, 62), Position = UDim2.new(0.5, 0, 0, 188), AnchorPoint = Vector2.new(0.5, 0), Color = Color3.fromRGB(110, 24, 40), Radius = 20, Parent = gui })
 	boss.Visible = false
 	Theme.icon("rebirth", UDim2.fromOffset(56, 56), boss, { Position = UDim2.fromOffset(-14, 2), ZIndex = 3 })
 	refs.bossName = Theme.text({ Size = UDim2.new(1, -70, 0, 24), Position = UDim2.fromOffset(52, 5), Text = "", TextColor3 = Color3.fromRGB(255, 170, 180), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 2.5, MaxSize = 22, Parent = boss })
@@ -169,7 +173,7 @@ local function updateHud(dt: number)
 		refs.bossName.Text = string.upper(bossName)
 		refs.bossFill.Size = UDim2.fromScale(math.clamp(player:GetAttribute("DiveBossHP") or 0, 0, 1), 1)
 	end
-	Hud.setToastTop(run and (refs.boss.Visible and 232 or 160) or 16)
+	Hud.setToastTop(run and (refs.boss.Visible and 260 or 188) or 16)
 	Hud.setBannerY(run and 0.3 or 0.17)
 	local danger = 0
 	if not run and lastFloor ~= 0 then
@@ -192,6 +196,13 @@ local function updateHud(dt: number)
 		local ready = player:GetAttribute("DiveReady")
 		local collapsing = left <= Dive.COLLAPSE_WARNING and not ready
 		refs.time.TextColor3 = collapsing and DANGER or C.white
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			local frac = math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1)
+			refs.hpFill.Size = UDim2.fromScale(frac, 1)
+			refs.hpFill.BackgroundColor3 = frac < 0.35 and DANGER or Color3.fromRGB(90, 230, 130)
+			refs.hpText.Text = `{math.ceil(hum.Health)} / {math.floor(hum.MaxHealth)}`
+		end
 		refs.fill.BackgroundColor3 = collapsing and DANGER or band.light
 		local g = refs.fill:FindFirstChildOfClass("UIGradient")
 		if g then
@@ -431,6 +442,23 @@ local function chargeLane(from: Vector3, dir: Vector3, len: number, width: numbe
 	end)
 end
 
+-- Life Blooms: the healing orb bobs and spins (server builds them, the client animates)
+local bloomBase: { [BasePart]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+local function animateBlooms()
+	local t = os.clock()
+	for _, m in game:GetService("CollectionService"):GetTagged("DiveHeal") do
+		local orb = m:FindFirstChild("Orb") :: BasePart?
+		if orb then
+			local base = bloomBase[orb]
+			if not base then
+				base = orb.CFrame
+				bloomBase[orb] = base
+			end
+			orb.CFrame = (base :: CFrame) * CFrame.new(0, math.sin(t * 2.2 + base.X) * 0.45, 0) * CFrame.Angles(0, t * 1.5, 0)
+		end
+	end
+end
+
 -- Transitions + results -------------------------------------------------------------------------
 
 local function fadeIn(title: string, sub: string)
@@ -457,6 +485,7 @@ local REASON = {
 	collapse = { "THE CAVE COLLAPSED!", "You were too slow" },
 	crushed = { "CRUSHED!", "A rock knocked you out" },
 	slain = { "KNOCKED OUT!", "The rift monsters got you" },
+	error = { "THE RIFT FLICKERED", "The cave could not form - try again" },
 	left = { "YOU LEFT THE DIVE", "The haul stayed behind" },
 }
 
@@ -477,6 +506,7 @@ function DiveCtl.start()
 	RunService.Heartbeat:Connect(function(dt)
 		updateHud(dt)
 	end)
+	RunService.RenderStepped:Connect(animateBlooms)
 
 	State.onFx("DiveDescend", function(p)
 		fadeIn(p.start and "RIFT DIVE" or `FLOOR {p.floor}`, p.start and "Mine fast. Get out rich." or p.band)
@@ -504,6 +534,15 @@ function DiveCtl.start()
 		flashVignette(0.8)
 		shake(1.1, 0.3)
 		Sound.play("Crit")
+	end)
+	State.onFx("DiveHeal", function(p)
+		Hud.floatText(`+{p.amount} HP`, Color3.fromRGB(130, 255, 170), UDim2.fromScale(0.5, 0.46))
+		Sound.play("Upgrade")
+		local burst = new("Part", { Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), CFrame = CFrame.new(p.pos + Vector3.new(0, 3.4, 0)), Color = Color3.fromRGB(150, 255, 190), Material = Enum.Material.Neon, Transparency = 0.2, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = fxFolder })
+		Theme.tween(burst, 0.4, { Size = Vector3.new(9, 9, 9), Transparency = 1 })
+		task.delay(0.45, function()
+			burst:Destroy()
+		end)
 	end)
 	State.onFx("MobWindup", function(p)
 		windup(p.id)

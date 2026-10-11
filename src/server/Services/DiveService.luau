@@ -40,6 +40,8 @@ type Run = {
 	busy: boolean, -- floor transition in progress
 	boss: any?, -- boss record (CrystalService) on boss floors
 	lastHit: { [Player]: string }, -- what hurt each diver last (death message)
+	heals: { { pos: Vector3, model: Model? } },
+	folder: Folder, -- everything this run builds lives in here
 }
 
 local runs: { [number]: Run } = {}
@@ -329,6 +331,107 @@ local function spawnMobs(run: Run)
 	end
 end
 
+-- Life Bloom: a mint crystal flower with a floating healing orb (the client bobs the orb).
+local function bloomModel(pos: Vector3, parent: Instance): Model
+	local m = Instance.new("Model")
+	m.Name = "LifeBloom"
+	local mint = Color3.fromRGB(110, 255, 170)
+	local base = Instance.new("Part")
+	base.Name = "Base"
+	base.Shape = Enum.PartType.Cylinder
+	base.Size = Vector3.new(0.6, 3.6, 3.6)
+	base.CFrame = CFrame.new(pos + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	base.Color = Color3.fromRGB(50, 80, 70)
+	base.Material = Enum.Material.Slate
+	base.Anchored = true
+	base.CanCollide = false
+	base.CanQuery = false
+	base.Parent = m
+	for k = 1, 5 do
+		local a = k / 5 * math.pi * 2
+		local leaf = Instance.new("Part")
+		leaf.Name = "Petal"
+		leaf.Size = Vector3.new(0.5, 2.2, 0.9)
+		leaf.CFrame = CFrame.new(pos + Vector3.new(math.cos(a) * 0.9, 1.1, math.sin(a) * 0.9)) * CFrame.Angles(0, -a, 0) * CFrame.Angles(0, 0, -0.55)
+		leaf.Color = mint
+		leaf.Material = Enum.Material.Glass
+		leaf.Transparency = 0.1
+		leaf.Anchored = true
+		leaf.CanCollide = false
+		leaf.CanQuery = false
+		leaf.Parent = m
+	end
+	local orb = Instance.new("Part")
+	orb.Name = "Orb"
+	orb.Shape = Enum.PartType.Ball
+	orb.Size = Vector3.new(1.3, 1.3, 1.3)
+	orb.CFrame = CFrame.new(pos + Vector3.new(0, 3.4, 0))
+	orb.Color = Color3.fromRGB(70, 240, 140)
+	orb.Material = Enum.Material.Neon
+	orb.Anchored = true
+	orb.CanCollide = false
+	orb.CanQuery = false
+	orb.Parent = m
+	local light = Instance.new("PointLight")
+	light.Color = mint
+	light.Range = 14
+	light.Brightness = 1.4
+	light.Parent = orb
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(mint)
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new(0.35, 0)
+	pe.Lifetime = NumberRange.new(0.8, 1.4)
+	pe.Rate = 10
+	pe.Speed = NumberRange.new(0.5, 1.5)
+	pe.Acceleration = Vector3.new(0, 2, 0)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Parent = orb
+	m.PrimaryPart = base
+	m:AddTag("DiveHeal")
+	m.Parent = parent
+	return m
+end
+
+local function spawnHeals(run: Run)
+	local room = run.room :: DiveRoom.Room
+	run.heals = {}
+	for _, pos in room.healSpots do
+		table.insert(run.heals, { pos = pos, model = bloomModel(pos, room.folder) })
+	end
+end
+
+-- Pick up blooms you stand in (only when hurt). Boss arenas regrow them.
+local function healTick(run: Run)
+	for _, h in run.heals do
+		if not h.model then
+			continue
+		end
+		for p in run.players do
+			local root = Guard.root(p)
+			local hum = root and (p.Character :: Model):FindFirstChildOfClass("Humanoid")
+			if root and hum and hum.Health < hum.MaxHealth - 1 and (root.Position - (h.pos + Vector3.new(0, 3, 0))).Magnitude < Dive.HEAL_RANGE then
+				local amount = math.min(hum.MaxHealth * Dive.HEAL_FRACTION, hum.MaxHealth - hum.Health)
+				hum.Health += amount
+				h.model:Destroy()
+				h.model = nil
+				PlayerData.fx(p, "DiveHeal", { amount = math.floor(amount + 0.5), pos = h.pos })
+				if Dive.isBossFloor(run.floor) then
+					local token = run.token
+					local room = run.room
+					task.delay(Dive.HEAL_REGROW, function()
+						if run.token == token and runs[run.id] and room then
+							h.model = bloomModel(h.pos, room.folder)
+						end
+					end)
+				end
+				break
+			end
+		end
+	end
+end
+
 local function spawnCrystals(run: Run)
 	local room = run.room :: DiveRoom.Room
 	local floor = run.floor
@@ -429,13 +532,14 @@ local function buildFloor(run: Run)
 	CrystalService.clearDive(run.id)
 	run.boss = nil
 	local old = run.room
-	run.room = DiveRoom.build(run.origin, run.floor, rng:NextInteger(1, 1e9), divesFolder:FindFirstChild("Run" .. run.id) :: Instance)
+	run.room = DiveRoom.build(run.origin, run.floor, rng:NextInteger(1, 1e9), run.folder)
 	if old then
 		-- build() already cleared the terrain; drop the old floor's parts
 		old.folder:Destroy()
 	end
 	spawnCrystals(run)
 	spawnMobs(run)
+	spawnHeals(run)
 	run.ready = {}
 	run.endsAt = now() + Dive.floorTime(run.floor)
 	task.spawn(rockLoop, run, run.token)
@@ -456,7 +560,19 @@ nextFloor = function(run: Run)
 		end
 	end
 	task.wait(0.7)
-	buildFloor(run)
+	local ok, err = pcall(buildFloor, run)
+	if not ok then
+		warn("[Dive] floor build failed: " .. tostring(err))
+		for _, p in members(run) do
+			local root = Guard.root(p)
+			if root then
+				root.Anchored = false
+			end
+			leave(p, "error")
+		end
+		endRun(run)
+		return
+	end
 	placePlayers(run)
 	task.wait(0.15)
 	for p in run.players do
@@ -481,7 +597,7 @@ endRun = function(run: Run)
 	end
 	DiveMobs.clear(run.id)
 	CrystalService.clearDive(run.id)
-	DiveRoom.clear(run.origin, divesFolder:FindFirstChild("Run" .. run.id))
+	DiveRoom.clear(run.origin, run.folder)
 	slotsUsed[run.slot] = nil
 end
 
@@ -515,11 +631,12 @@ local function startRun(party: { Player }): boolean
 		busy = true,
 		boss = nil,
 		lastHit = {},
+		heals = {},
+		folder = Instance.new("Folder"),
 	}
 	runs[run.id] = run
-	local f = Instance.new("Folder")
-	f.Name = "Run" .. run.id
-	f.Parent = divesFolder
+	run.folder.Name = "Run" .. run.id
+	run.folder.Parent = divesFolder
 	for _, p in party do
 		run.players[p] = true
 		run.haul[p] = { coins = 0, eggs = {} }
@@ -531,7 +648,19 @@ local function startRun(party: { Player }): boolean
 	end
 	fxRun(run, "DiveDescend", { floor = 1, band = Dive.band(1).name, start = true })
 	task.wait(0.7)
-	buildFloor(run)
+	local ok, err = pcall(buildFloor, run)
+	if not ok then
+		warn("[Dive] floor build failed: " .. tostring(err))
+		for _, p in members(run) do
+			local root = Guard.root(p)
+			if root then
+				root.Anchored = false
+			end
+			leave(p, "error")
+		end
+		endRun(run)
+		return false
+	end
 	placePlayers(run)
 	task.wait(0.15)
 	for p in run.players do
@@ -583,6 +712,7 @@ local function tick()
 		if not runs[run.id] or run.busy then
 			continue
 		end
+		healTick(run)
 		if run.boss then
 			for p in run.players do
 				p:SetAttribute("DiveBossHP", run.boss.alive and math.clamp(run.boss.hp / run.boss.maxHp, 0, 1) or nil)

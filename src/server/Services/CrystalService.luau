@@ -486,7 +486,8 @@ end
 
 local function spawnTitan()
 	local Layout = require(ReplicatedStorage.Shared.Layout)
-	local pos = Layout.MINES + Vector3.new(0, Layout.SURFACE, 0)
+	-- off to the side of the quarry: the middle belongs to the Rift Dive pad
+	local pos = Layout.TITAN_SPOT
 	local hit = workspace:Raycast(pos + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), (function()
 		local rp = RaycastParams.new()
 		rp.FilterType = Enum.RaycastFilterType.Include

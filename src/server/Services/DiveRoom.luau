@@ -27,6 +27,7 @@ export type Room = {
 	folder: Folder,
 	mobSpots: { Vector3 }, -- where regular monsters start (never in the arrival chamber)
 	bossSpot: Vector3?,
+	healSpots: { Vector3 },
 }
 
 local function flat(v: Vector3): Vector3
@@ -280,6 +281,32 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 	end
 	Decor.motes(deco, origin + Vector3.new(0, 10, 0), Vector3.new(190, 16, 160), band.light, 18)
 
+	-- Life Blooms: boss arenas get one between each pair of pillars, other floors scatter them
+	local healSpots = {}
+	if arena then
+		for k = 1, Dive.healCount(floor) do
+			local a = k / 4 * math.pi * 2
+			local g = ground(arena + Vector3.new(math.cos(a) * 30, 0, math.sin(a) * 30), origin)
+			if g then
+				table.insert(healSpots, g)
+			end
+		end
+	else
+		local tries2 = 0
+		while #healSpots < Dive.healCount(floor) and tries2 < 120 do
+			tries2 += 1
+			local a = areas[rng:NextInteger(1, #areas)]
+			local ang = rng:NextNumber(0, math.pi * 2)
+			local p = a.pos + Vector3.new(math.cos(ang), 0, math.sin(ang)) * rng:NextNumber(0, a.r * 0.6)
+			if free(p, 8) then
+				local g = ground(p, origin)
+				if g then
+					table.insert(taken, p)
+					table.insert(healSpots, g)
+				end
+			end
+		end
+	end
 	local mobSpots = {}
 	for i, n in nodes do
 		if i >= 3 then
@@ -294,6 +321,7 @@ function DiveRoom.build(origin: Vector3, floor: number, seed: number, parent: In
 		table.insert(mobSpots, ground(pk.pos, origin) or pk.pos)
 	end
 	return {
+		healSpots = healSpots,
 		mobSpots = mobSpots,
 		bossSpot = arena,
 		spawn = spawnCf,

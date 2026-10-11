@@ -31,6 +31,8 @@ function Layout.diveSlot(i: number): Vector3
 end
 -- the dive gate + lobby pad in the middle of the Crystal Mines quarry
 Layout.DIVE_GATE = Layout.MINES + Vector3.new(6, Layout.SURFACE, 0)
+-- the Crystal Titan event rises here (clear of the dive pad, the shafts and the stations)
+Layout.TITAN_SPOT = Layout.MINES + Vector3.new(-26, Layout.SURFACE, -42)
 
 -- Angle of plot i (1-based) around the hub; bridges run along this angle.
 function Layout.plotAngle(i: number): number

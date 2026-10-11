@@ -276,6 +276,57 @@ end
 
 -- Hub ---------------------------------------------------------------------------------------
 
+-- Global leaderboard sign (rows filled by LeaderboardService). The panel faces cf.LookVector.
+-- `prefix` goes in front of every score ("Floor 12").
+local function leaderboard(parent: Instance, cf: CFrame, title: string, stat: string, color: Color3, prefix: string?): Model
+	Decor.clearGrass(cf.Position, 6)
+	local m = Kit.model("Leaderboard_" .. stat, parent)
+	m:SetAttribute("Stat", stat)
+	m:SetAttribute("Prefix", prefix)
+	m:AddTag("Leaderboard")
+	local mesh = Decor.riftModel("Signboard")
+	if mesh then
+		mesh:ScaleTo(0.82)
+		mesh:PivotTo(cf * CFrame.Angles(0, math.pi, 0))
+		for _, d in mesh:GetDescendants() do
+			if d:IsA("MeshPart") and d:GetAttribute("Tag") == "Accent" then
+				d.Color = Color3.fromRGB(56, 38, 100)
+			end
+		end
+		mesh.Parent = m
+	end
+	local panel = Kit.part({ Name = "Panel", Size = Vector3.new(13, 6.3, 0.2), CFrame = cf * CFrame.new(0, 7.75, -0.65), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
+	local sgl = Instance.new("SurfaceGui")
+	sgl.Face = Enum.NormalId.Front
+	sgl.CanvasSize = Vector2.new(470, 228)
+	sgl.LightInfluence = 0
+	sgl.MaxDistance = 160
+	sgl.Parent = panel
+	local head = Instance.new("TextLabel")
+	head.BackgroundTransparency = 1
+	head.Size = UDim2.new(1, 0, 0, 38)
+	head.Font = Enum.Font.FredokaOne
+	head.TextScaled = true
+	head.Text = title
+	head.TextColor3 = color
+	head.Parent = sgl
+	local hs = Instance.new("UIStroke")
+	hs.Thickness = 3
+	hs.Color = Color3.fromRGB(30, 20, 60)
+	hs.Parent = head
+	local rows = Instance.new("Frame")
+	rows.Name = "Rows"
+	rows.BackgroundTransparency = 1
+	rows.Size = UDim2.new(1, -20, 1, -50)
+	rows.Position = UDim2.fromOffset(10, 44)
+	rows.Parent = sgl
+	local ll = Instance.new("UIListLayout")
+	ll.Padding = UDim.new(0, 4)
+	ll.SortOrder = Enum.SortOrder.LayoutOrder
+	ll.Parent = rows
+	return m
+end
+
 local function buildHub(world: Instance)
 	local hub = Kit.folder("Hub", world)
 	local c = Layout.HUB
@@ -615,51 +666,7 @@ local function buildHub(world: Instance)
 	-- leaderboards left and right of the title board (rows filled by LeaderboardService)
 	for _, lb in { { deg = 256, title = "TOP MINERS", stat = "mined", color = Color3.fromRGB(90, 200, 255) }, { deg = 284, title = "TOP SELLERS", stat = "coinsSold", color = Color3.fromRGB(255, 200, 70) } } do
 		local p = G(Layout.HUB + Layout.dir(math.rad(lb.deg)) * 74 + Vector3.new(0, Layout.SURFACE, 0))
-		Decor.clearGrass(p, 6)
-		local cf = faceCenter(p)
-		local m = Kit.model("Leaderboard_" .. lb.stat, f)
-		m:SetAttribute("Stat", lb.stat)
-		m:AddTag("Leaderboard")
-		local mesh = Decor.riftModel("Signboard")
-		if mesh then
-			mesh:ScaleTo(0.82)
-			mesh:PivotTo(cf * CFrame.Angles(0, math.pi, 0))
-			for _, d in mesh:GetDescendants() do
-				if d:IsA("MeshPart") and d:GetAttribute("Tag") == "Accent" then
-					d.Color = Color3.fromRGB(56, 38, 100)
-				end
-			end
-			mesh.Parent = m
-		end
-		local panel = Kit.part({ Name = "Panel", Size = Vector3.new(13, 6.3, 0.2), CFrame = cf * CFrame.new(0, 7.75, -0.65), Transparency = 1, CanCollide = false, CanQuery = false, Parent = m })
-		local sgl = Instance.new("SurfaceGui")
-		sgl.Face = Enum.NormalId.Front
-		sgl.CanvasSize = Vector2.new(470, 228)
-		sgl.LightInfluence = 0
-		sgl.MaxDistance = 160
-		sgl.Parent = panel
-		local head = Instance.new("TextLabel")
-		head.BackgroundTransparency = 1
-		head.Size = UDim2.new(1, 0, 0, 38)
-		head.Font = Enum.Font.FredokaOne
-		head.TextScaled = true
-		head.Text = lb.title
-		head.TextColor3 = lb.color
-		head.Parent = sgl
-		local hs = Instance.new("UIStroke")
-		hs.Thickness = 3
-		hs.Color = Color3.fromRGB(30, 20, 60)
-		hs.Parent = head
-		local rows = Instance.new("Frame")
-		rows.Name = "Rows"
-		rows.BackgroundTransparency = 1
-		rows.Size = UDim2.new(1, -20, 1, -50)
-		rows.Position = UDim2.fromOffset(10, 44)
-		rows.Parent = sgl
-		local ll = Instance.new("UIListLayout")
-		ll.Padding = UDim.new(0, 4)
-		ll.SortOrder = Enum.SortOrder.LayoutOrder
-		ll.Parent = rows
+		leaderboard(f, faceCenter(p), lb.title, lb.stat, lb.color, nil)
 	end
 	-- title board
 	local boardPos = G(Layout.hubFeature("Board"))
@@ -1061,6 +1068,10 @@ local function diveGate(parent: Instance)
 	l.Brightness = 0.8
 	l.Parent = glow
 	Kit.marker("DivePad", CFrame.new(pad + Vector3.new(0, 1, 0)), m, { "DivePad" }, {})
+	-- deepest divers board next to the pad, facing the arrival path
+	local bp = G(pad + Vector3.new(-6, 0, -18))
+	local arrival = Layout.ZONE_SPAWN.Mines
+	leaderboard(m, CFrame.lookAt(bp, Vector3.new(arrival.X, bp.Y, arrival.Z)), "DEEPEST DIVERS", "diveBest", Color3.fromRGB(220, 140, 255), "Floor ")
 	return m
 end
 

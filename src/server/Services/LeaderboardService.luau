@@ -101,6 +101,7 @@ end
 local RANK_COLOR = { Color3.fromRGB(255, 210, 70), Color3.fromRGB(220, 226, 240), Color3.fromRGB(230, 150, 90) }
 
 local function render(board: Instance, entries: { Entry })
+	local prefix = board:GetAttribute("Prefix")
 	local list = board:FindFirstChild("Rows", true)
 	if not list then
 		return
@@ -151,7 +152,7 @@ local function render(board: Instance, entries: { Entry })
 		val.Font = Enum.Font.FredokaOne
 		val.TextScaled = true
 		val.TextXAlignment = Enum.TextXAlignment.Right
-		val.Text = fmt(e.score)
+		val.Text = (if typeof(prefix) == "string" then prefix else "") .. fmt(e.score)
 		val.TextColor3 = Color3.fromRGB(255, 220, 120)
 		val.Parent = row
 		row.Parent = list

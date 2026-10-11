@@ -107,6 +107,14 @@ function Dive.bossDamage(floor: number): number
 	return math.min(26 + floor * 2, 70)
 end
 
+-- Life Blooms: glowing healing flowers. Only taken when you are hurt; regrow in boss arenas.
+Dive.HEAL_FRACTION = 0.4 -- of max health
+Dive.HEAL_RANGE = 4.5
+Dive.HEAL_REGROW = 22 -- seconds (boss floors only)
+function Dive.healCount(floor: number): number
+	return if Dive.isBossFloor(floor) then 4 else math.min(2 + floor // 4, 4)
+end
+
 -- depth bands change the cave's look
 export type Band = { name: string, zone: string, rock: Enum.Material, floor: Enum.Material, light: Color3, fog: Color3 }
 Dive.BANDS = {
