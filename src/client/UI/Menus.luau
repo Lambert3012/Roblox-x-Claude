@@ -754,7 +754,11 @@ end
 
 -- RIFT FORGE --------------------------------------------------------------------------------------
 
-builders.Forge = function(root, data)
+builders.Forge = function(root, data, args)
+	if args and args.tab then
+		ui.forgeTab = args.tab
+		args.tab = nil
+	end
 	local Dive = require(game:GetService("ReplicatedStorage").Shared.Config.Dive) :: any
 	local left = Theme.panel({ Size = UDim2.new(0.36, -6, 1, 0), Color = C.panel2, Radius = 14, StrokeWidth = 3, Parent = root })
 	Theme.text({ Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 8), Text = "Rift Shards", TextColor3 = Color3.fromRGB(150, 80, 220), MaxSize = 28, Parent = left })
