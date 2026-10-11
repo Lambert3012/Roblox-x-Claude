@@ -675,6 +675,119 @@ local REASON = {
 	left = { "YOU LEFT THE DIVE", "The haul stayed behind" },
 }
 
+-- End-of-dive summary: the haul counts up (or shows what was lost) and one big button sends you
+-- straight back to the dive pad - the "one more run" moment.
+local summaryToken = 0
+local function showSummary(p: any, won: boolean)
+	summaryToken += 1
+	local token = summaryToken
+	local old = Hud.overlay:FindFirstChild("DiveSummary")
+	if old then
+		old:Destroy()
+	end
+	local accent = if won then Color3.fromRGB(70, 200, 110) else Color3.fromRGB(220, 60, 80)
+	local holder = new("Frame", { Name = "DiveSummary", Size = UDim2.fromOffset(600, 400), Position = UDim2.fromScale(0.5, 0.52), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 25, Parent = Hud.overlay })
+	local sc = new("UIScale", { Scale = 0.3, Parent = holder })
+	Theme.tween(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+	local card = Theme.glass({ Size = UDim2.fromScale(1, 1), Color = Color3.fromRGB(34, 20, 60), Radius = 26, Parent = holder })
+	card.BackgroundTransparency = 0.03
+	Theme.stroke(4, accent).Parent = card
+	local reason = REASON[p.reason or ""] or REASON.collapse
+	Theme.text({ Size = UDim2.new(1, -40, 0, 56), Position = UDim2.fromOffset(20, 14), Text = if won then "EXTRACTED!" else reason[1], TextColor3 = accent, Stroke = 4, MaxSize = 50, Parent = card })
+	local floors = if (p.start or 1) < p.floor then `Floors {p.start or 1} - {p.floor}` else `Floor {p.floor}`
+	Theme.text({ Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(20, 70), Text = if won then floors else `{floors}  ·  {reason[2]}`, Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 22, Parent = card })
+	if won and p.best and p.floor > p.best and p.best > 0 then
+		local rec = Theme.text({ Size = UDim2.fromOffset(200, 40), Position = UDim2.new(1, -20, 0, -6), AnchorPoint = Vector2.new(1, 0), Text = "NEW RECORD!", TextColor3 = GOLD, Rotation = 8, Stroke = 3.5, MaxSize = 34, ZIndex = 4, Parent = card })
+		local rs = new("UIScale", { Scale = 0, Parent = rec })
+		task.delay(0.9, function()
+			Theme.tween(rs, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+			Sound.play("LevelUp")
+		end)
+	end
+	-- coins: count the haul up, then the depth bonus on top (or strike out what was lost)
+	local row = new("Frame", { Size = UDim2.new(1, -40, 0, 80), Position = UDim2.fromOffset(20, 108), BackgroundTransparency = 1, Parent = card })
+	Theme.icon("coin", UDim2.fromOffset(70, 70), row, { Position = UDim2.new(0.5, -170, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5) })
+	local amount = Theme.text({ Size = UDim2.fromOffset(260, 70), Position = UDim2.new(0.5, -90, 0.5, 0), AnchorPoint = Vector2.new(0, 0.5), Text = "0", TextColor3 = if won then GOLD else Color3.fromRGB(200, 180, 190), TextXAlignment = Enum.TextXAlignment.Left, Stroke = 4, MaxSize = 64, Parent = row })
+	local detail = Theme.text({ Size = UDim2.new(1, -40, 0, 26), Position = UDim2.fromOffset(20, 190), Text = "", Font = Theme.FONT_BODY, Stroke = 2, MaxSize = 21, Parent = card })
+	task.spawn(function()
+		local target = if won then (p.base or p.coins) else p.coins + (p.kept or 0)
+		local t0 = os.clock()
+		local dur = math.clamp(0.4 + target / 4000, 0.6, 1.4)
+		while os.clock() - t0 < dur and amount.Parent do
+			local t = (os.clock() - t0) / dur
+			amount.Text = Theme.fmt(target * (1 - (1 - t) ^ 3))
+			RunService.RenderStepped:Wait()
+		end
+		amount.Text = Theme.fmt(target)
+		if not amount.Parent then
+			return
+		end
+		if won then
+			local bonus = math.floor(((p.bonus or 1) - 1) * 100 + 0.5)
+			if bonus > 0 then
+				task.wait(0.25)
+				detail.Text = `+{bonus}% depth bonus`
+				detail.TextColor3 = Color3.fromRGB(150, 255, 170)
+				local t1 = os.clock()
+				while os.clock() - t1 < 0.5 and amount.Parent do
+					local t = (os.clock() - t1) / 0.5
+					amount.Text = Theme.fmt(target + (p.coins - target) * t)
+					RunService.RenderStepped:Wait()
+				end
+				amount.Text = Theme.fmt(p.coins)
+				local ps = amount:FindFirstChildOfClass("UIScale") or new("UIScale", { Parent = amount })
+				;(ps :: UIScale).Scale = 1.25
+				Theme.tween(ps, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+			end
+			Sound.play("Collect")
+		else
+			-- a red line strikes the lost coins out
+			local strike = new("Frame", { Size = UDim2.fromOffset(0, 6), Position = UDim2.new(0, -6, 0.5, -3), BackgroundColor3 = Color3.fromRGB(230, 50, 70), ZIndex = 5, Parent = amount })
+			Theme.corner(3).Parent = strike
+			Theme.tween(strike, 0.3, { Size = UDim2.fromOffset(amount.TextBounds.X + 12, 6) })
+			detail.Text = if (p.kept or 0) > 0 then `Haul Insurance saved {Theme.fmt(p.kept)} coins` else "Extract before it's too late!"
+			detail.TextColor3 = if (p.kept or 0) > 0 then GOLD else Color3.fromRGB(255, 170, 180)
+		end
+	end)
+	-- eggs + shards
+	local loot = new("Frame", { Size = UDim2.new(1, -40, 0, 50), Position = UDim2.fromOffset(20, 226), BackgroundTransparency = 1, Parent = card })
+	Theme.list(Enum.FillDirection.Horizontal, 18, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center).Parent = loot
+	local function chip(icon: string, text: string, order: number)
+		local f = new("Frame", { Size = UDim2.fromOffset(170, 46), BackgroundTransparency = 1, LayoutOrder = order, Parent = loot })
+		Theme.icon(icon, UDim2.fromOffset(42, 42), f, { Position = UDim2.fromOffset(0, 2) })
+		Theme.text({ Size = UDim2.new(1, -48, 1, 0), Position = UDim2.fromOffset(48, 0), Text = text, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = if won then C.white else Color3.fromRGB(200, 180, 190), Stroke = 2.5, MaxSize = 24, Parent = f })
+	end
+	local eggs = 0
+	for _, n in p.eggs or {} do
+		eggs += n
+	end
+	if eggs > 0 then
+		chip("egg", `{eggs} Rift Egg{if eggs > 1 then "s" else ""}`, 1)
+	end
+	if (p.shards or 0) > 0 then
+		chip("gem", `{p.shards} Shard{if p.shards > 1 then "s" else ""}`, 2)
+	end
+	-- buttons
+	local function close()
+		if holder.Parent then
+			Theme.tween(sc, 0.2, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+			task.delay(0.22, function()
+				holder:Destroy()
+			end)
+		end
+	end
+	Theme.button({ Size = UDim2.fromOffset(300, 64), Position = UDim2.new(0.5, -110, 1, -84), AnchorPoint = Vector2.new(0.5, 0), Color = C.purple, Text = if won then "DIVE AGAIN" else "TRY AGAIN", TextSize = 30, Parent = card }, function()
+		close()
+		State.call("Travel", "Dive")
+	end)
+	Theme.button({ Size = UDim2.fromOffset(150, 64), Position = UDim2.new(0.5, 170, 1, -84), AnchorPoint = Vector2.new(0.5, 0), Color = C.grey, Text = "OK", TextSize = 28, Parent = card }, close)
+	task.delay(14, function()
+		if summaryToken == token then
+			close()
+		end
+	end)
+end
+
 function DiveCtl.start()
 	fxFolder = Instance.new("Folder")
 	fxFolder.Name = "DiveFx"
@@ -975,8 +1088,8 @@ function DiveCtl.start()
 		for _, n in p.eggs do
 			eggs += n
 		end
-		local bonus = math.floor((p.bonus - 1) * 100 + 0.5)
-		Hud.banner("EXTRACTED!", `+{Theme.fmt(p.coins)} coins` .. (bonus > 0 and `  (+{bonus}% depth)` or "") .. (eggs > 0 and `  ·  +{eggs} egg{eggs > 1 and "s" or ""}` or "") .. ((p.shards or 0) > 0 and `  ·  +{p.shards} Rift Shards` or ""), Color3.fromRGB(70, 190, 110), "coin")
+		local _ = eggs
+		showSummary(p, true)
 		Hud.flyCoins(math.clamp(math.floor(p.coins / 200), 6, 16))
 		Sound.play("Deliver")
 		local d = p.daily
@@ -992,13 +1105,7 @@ function DiveCtl.start()
 		end
 	end)
 	State.onFx("DiveLost", function(p)
-		local r = REASON[p.reason] or REASON.collapse
-		Hud.banner(r[1], p.coins > 0 and `Lost {Theme.fmt(p.coins)} coins  ·  {r[2]}` or r[2], Color3.fromRGB(200, 60, 80), "rebirth")
-		if (p.kept or 0) > 0 then
-			task.delay(2.8, function()
-				Hud.toast(`Haul Insurance saved {Theme.fmt(p.kept)} coins`, "gold")
-			end)
-		end
+		showSummary(p, false)
 		flashVignette(1)
 		shake(1.4, 0.6)
 		refs.fade.Visible = false

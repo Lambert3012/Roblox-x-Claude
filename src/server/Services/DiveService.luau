@@ -284,7 +284,9 @@ local function leave(player: Player, reason: string)
 		local shards = haul.shards + (if run.floor > run.startFloor then Dive.extractShards(run.floor) else 0)
 		local stored = {}
 		local daily: any = nil
+		local prevBest = 0
 		PlayerData.mutate(player, function(data)
+			prevBest = data.stats.diveBest or 0
 			Progress.addCoins(data, coins)
 			data.shards += shards
 			Progress.bump(data, "shardsEarned", shards)
@@ -327,7 +329,7 @@ local function leave(player: Player, reason: string)
 				Progress.bump(data, "dailyRifts", 1)
 			end
 		end)
-		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor, shards = shards, daily = daily })
+		PlayerData.fx(player, "DiveExtract", { coins = coins, base = haul.coins, bonus = bonus, eggs = stored, floor = run.floor, start = run.startFloor, best = prevBest, shards = shards, daily = daily })
 		sendOut(player)
 	elseif reason ~= "quit" then
 		-- Haul Insurance pays out a share of the lost coins
@@ -341,7 +343,7 @@ local function leave(player: Player, reason: string)
 				end)
 			end
 		end
-		PlayerData.fx(player, "DiveLost", { reason = reason, coins = haul.coins - kept, kept = kept, shards = haul.shards, eggs = haul.eggs, floor = run.floor })
+		PlayerData.fx(player, "DiveLost", { reason = reason, coins = haul.coins - kept, kept = kept, shards = haul.shards, eggs = haul.eggs, floor = run.floor, start = run.startFloor })
 		if reason ~= "crushed" then
 			sendOut(player)
 		end
