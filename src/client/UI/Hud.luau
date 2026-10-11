@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage.Shared
 local Economy = require(Shared.Config.Economy)
+local Dive = require(Shared.Config.Dive)
 local Missions = require(Shared.Config.Missions)
 local Stats = require(Shared.Logic.Stats)
 local Theme = require(script.Parent.Theme)
@@ -369,6 +370,13 @@ function Hud.build()
 		State.call("Travel", "Dive")
 	end)
 	dive.ImageColor3 = Color3.fromRGB(200, 140, 255)
+	-- gold "!" while today's Daily Rift is still waiting (only once you know what a dive is)
+	local diveBadge = new("Frame", { Name = "Badge", Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -8, 0, -8), AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = Color3.fromRGB(255, 190, 50), Visible = false, ZIndex = 6, Parent = dive })
+	new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = diveBadge })
+	Theme.stroke(3).Parent = diveBadge
+	Theme.gradient(Color3.fromRGB(255, 225, 110), Color3.fromRGB(235, 150, 30), 90).Parent = diveBadge
+	Theme.text({ Size = UDim2.new(1, -6, 1, -6), Position = UDim2.fromOffset(3, 3), Text = "!", Stroke = 1.8, MaxSize = 18, ZIndex = 7, Parent = diveBadge })
+	refs.diveBadge = diveBadge
 
 	-- left side: quest scroll
 	local quest = art("hud_quest", UDim2.fromOffset(190, 225), UDim2.new(0, 14, 0, 190))
@@ -528,6 +536,11 @@ function Hud.update(data: any)
 	eggBadge.Visible = stored > 0
 	eggBadge.N.Text = tostring(stored)
 	refs.nav_Rebirth.Badge.Visible = data.level >= Economy.REBIRTH_LEVEL and Economy.rebirthPoints(data.runCoins) > 0
+	local dailyWaiting = (data.stats.dives or 0) >= 1 and Dive.dailyBest(data, Dive.today()) == 0
+	if dailyWaiting and not refs.diveBadge.Visible then
+		pop(refs.diveBadge, 1.5)
+	end
+	refs.diveBadge.Visible = dailyWaiting
 end
 
 function Hud.setZone(name: string)
