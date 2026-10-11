@@ -115,7 +115,7 @@ local function questTarget(stat: string, data: any, here: Vector3, myZone: strin
 		return nearest("RiftCenter", here)
 	elseif stat == "expeditions" then
 		return nearest("MineShaft", here)
-	elseif stat == "dives" or stat == "diveBest" then
+	elseif stat == "dives" or stat == "diveBest" or stat == "dailyRifts" then
 		return nearest("DivePad", here)
 	elseif stat == "forgeBuys" then
 		return nearest("DiveForge", here)

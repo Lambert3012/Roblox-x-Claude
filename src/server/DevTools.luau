@@ -234,6 +234,19 @@ return function(DevCommands: any)
 		return tostring(ok) .. " " .. (typeof(res) == "table" and HttpService:JSONEncode(res) or tostring(res)) .. " | " .. HttpService:JSONEncode({ coins = d.coins, eggs = d.eggs, expeditions = d.expeditions })
 	end)
 
+	-- quest tests: mark every mission before <id> as done, so <id> is the current quest
+	DevCommands.register("questTo", function(id: string)
+		local Missions = require(game:GetService("ReplicatedStorage").Shared.Config.Missions) :: any
+		PlayerData.mutate(who(nil), function(d)
+			for _, m in Missions do
+				if m.id == id then
+					break
+				end
+				d.missions[m.id] = true
+			end
+		end)
+		return "ok"
+	end)
 	-- reward tests: set total playtime (seconds), or the daily streak (last claim N days ago)
 	DevCommands.register("playtime", function(seconds: number)
 		PlayerData.mutate(who(nil), function(d)

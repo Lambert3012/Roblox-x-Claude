@@ -15,6 +15,7 @@ local Missions: { Mission } = {
 	{ id = "m7", text = "Hatch 3 eggs", stat = "eggsOpened", target = 3, coins = 250, xp = 60 },
 	{ id = "md2", text = "Rift Dive: extract from Floor 3", stat = "diveBest", target = 3, coins = 600, xp = 120 },
 	{ id = "mf1", text = "Buy an upgrade at the Rift Forge", stat = "forgeBuys", target = 1, coins = 800, xp = 150 },
+	{ id = "mdr1", text = "Extract from a DAILY RIFT dive", stat = "dailyRifts", target = 1, coins = 1000, xp = 200 },
 	{ id = "m8", text = "Deliver a Rift Egg to your island", stat = "deliveries", target = 1, coins = 400, xp = 90 },
 	{ id = "m9", text = "Build a Crystal Extractor", stat = "extractor", target = 1, coins = 300, xp = 60 },
 	{ id = "m10", text = "Discover 5 different creatures", stat = "discovered", target = 5, coins = 800, xp = 150 },
